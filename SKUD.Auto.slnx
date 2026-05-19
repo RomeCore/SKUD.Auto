@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SKUD.Auto/SKUD.Auto.Client/SKUD.Auto.Client.csproj" />
+  <Project Path="SKUD.Auto/SKUD.Auto/SKUD.Auto.csproj" />
+</Solution>

@@ -1,0 +1,317 @@
+@page "/journal"
+@inject IJournalService JournalService
+@inject ICheckpointService CheckpointService
+@inject ICameraService CameraService
+@inject IJSRuntime JSRuntime
+
+@rendermode InteractiveServer
+
+<PageTitle>Журнал проездов</PageTitle>
+
+<section id="journal" class="content-section active">
+    <div class="header-wrapper">
+        <h1 class="content-header">Журнал проездов</h1>
+        <button class="btn btn-export" @onclick="ExportToExcel">
+            <span class="material-icons">download</span>
+            Экспорт в Excel
+        </button>
+    </div>
+
+    <div class="card">
+        <EditForm Model="searchModel" OnValidSubmit="SearchJournal">
+            <DataAnnotationsValidator />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="jrQuery">Поиск</label>
+                    <InputText @bind-Value="searchModel.Query" id="jrQuery" class="form-input" placeholder="Номер или марка" />
+                </div>
+                
+                <div class="form-group">
+                    <label for="jrCheckpoint">КПП</label>
+                    <InputSelect @bind-Value="searchModel.CheckpointId" id="jrCheckpoint" class="form-select">
+                        <option value="">Все</option>
+                        @foreach (var checkpoint in checkpoints)
+                        {
+                            <option value="@checkpoint.Id">@checkpoint.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+                
+                <div class="form-group">
+                    <label for="jrCamera">Камера</label>
+                    <InputSelect @bind-Value="searchModel.CameraId" id="jrCamera" class="form-select">
+                        <option value="">Все</option>
+                        @foreach (var camera in cameras)
+                        {
+                            <option value="@camera.Id">@camera.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+                
+                <div class="form-group">
+                    <label for="jrDateFrom">С</label>
+                    <InputDate @bind-Value="searchModel.DateFrom" id="jrDateFrom" class="form-input" />
+                </div>
+                
+                <div class="form-group">
+                    <label for="jrDateTo">По</label>
+                    <InputDate @bind-Value="searchModel.DateTo" id="jrDateTo" class="form-input" />
+                </div>
+                
+                <div class="form-group">
+                    <label for="jrStatus">Статус</label>
+                    <InputSelect @bind-Value="searchModel.Decision" id="jrStatus" class="form-select">
+                        <option value="">Все</option>
+                        <option value="@AccessDecision.Granted">Разрешено</option>
+                        <option value="@AccessDecision.Denied">Запрещено</option>
+                        <option value="@AccessDecision.Pending">Ожидание</option>
+                        <option value="@AccessDecision.Error">Ошибка</option>
+                    </InputSelect>
+                </div>
+                
+                <div class="form-group" style="vertical-align: bottom">
+                    <label></label>
+                    <button type="submit" class="btn btn-primary" style="width:100%">
+                        <span class="material-icons">search</span>
+                        Поиск
+                    </button>
+                </div>
+                
+                <div class="form-group" style="vertical-align: bottom">
+                    <label></label>
+                    <button type="button" class="btn btn-secondary" style="width:100%" @onclick="ResetSearch">
+                        <span class="material-icons">cancel</span>
+                        Сброс
+                    </button>
+                </div>
+            </div>
+        </EditForm>
+    </div>
+
+    <div class="card">
+        <div class="table-container">
+            <table class="journal-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Дата/время</th>
+                        <th>КПП</th>
+                        <th>Камера</th>
+                        <th>Номер</th>
+                        <th>Транспорт</th>
+                        <th>Статус</th>
+                        <th>Уверенность</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (journalEntries.Any())
+                    {
+                        @foreach (var entry in journalEntries)
+                        {
+                            <tr>
+                                <td class="text-muted">@entry.Id</td>
+                                <td>@entry.Timestamp.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                                <td>@(entry.Checkpoint?.Name ?? "-")</td>
+                                <td>@(entry.Camera?.Name ?? "-")</td>
+                                <td class="license-plate">@entry.LicensePlate</td>
+                                <td>
+                                    @if (entry.Vehicle != null)
+                                    {
+                                        <span>@entry.Vehicle.Brand @entry.Vehicle.Model</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Неизвестно</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="badge @GetDecisionClass(entry.Decision)">
+                                        @GetDecisionText(entry.Decision)
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (entry.RecognitionConfidence.HasValue)
+                                    {
+                                        <div class="confidence-bar">
+                                            <div class="confidence-fill" style="width: @(entry.RecognitionConfidence.Value * 100)%;"></div>
+                                            <span>@(entry.RecognitionConfidence.Value.ToString("P0"))</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    <button class="btn-icon" title="Просмотреть детали" @onclick="() => ViewDetails(entry)">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                            <circle cx="12" cy="12" r="3"></circle>
+                                        </svg>
+                                    </button>
+                                    
+                                    @if (!string.IsNullOrEmpty(entry.PhotoPath))
+                                    {
+                                        <button class="btn-icon" title="Просмотреть фото" @onclick="() => ViewPhoto(entry)">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                                <polyline points="21 15 16 10 5 21"></polyline>
+                                            </svg>
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="9" class="text-center text-muted">
+                                Нет данных для отображения
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            
+            @if (journalEntries.Any())
+            {
+                <div class="pagination">
+                    <button class="btn-pagination" @onclick="LoadPreviousPage" disabled="@(currentPage <= 1)">
+                        ← Назад
+                    </button>
+                    <span class="page-info">Страница @currentPage</span>
+                    <button class="btn-pagination" @onclick="LoadNextPage" disabled="@(!hasMorePages)">
+                        Вперед →
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<JournalEntry> journalEntries = new();
+    private List<Checkpoint> checkpoints = new();
+    private List<Camera> cameras = new();
+    
+    private JournalSearchModel searchModel = new();
+    private int currentPage = 1;
+    private const int pageSize = 20;
+    private bool hasMorePages = true;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInitialData();
+    }
+    
+    private async Task LoadInitialData()
+    {
+        checkpoints = await CheckpointService.GetAllAsync();
+        cameras = await CameraService.GetAllAsync();
+        await LoadJournalEntries();
+    }
+    
+    private async Task LoadJournalEntries()
+    {
+        journalEntries = await JournalService.SearchAsync(
+            searchModel.Query,
+            searchModel.CheckpointId,
+            searchModel.CameraId,
+            searchModel.DateFrom,
+            searchModel.DateTo,
+            searchModel.Decision);
+        
+        hasMorePages = journalEntries.Count >= pageSize;
+    }
+    
+    private async Task SearchJournal()
+    {
+        currentPage = 1;
+        await LoadJournalEntries();
+    }
+    
+    private async Task ResetSearch()
+    {
+        searchModel = new JournalSearchModel();
+        currentPage = 1;
+        await LoadJournalEntries();
+    }
+    
+    private async Task LoadPreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            // Здесь можно реализовать пагинацию на сервере
+            await LoadJournalEntries();
+        }
+    }
+    
+    private async Task LoadNextPage()
+    {
+        currentPage++;
+        // Здесь можно реализовать пагинацию на сервере
+        await LoadJournalEntries();
+    }
+    
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            // В реальном приложении здесь был бы экспорт в Excel
+            // Пока просто покажем сообщение
+            await JSRuntime.InvokeVoidAsync("alert", "Экспорт в Excel будет реализован позже");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка экспорта: {ex.Message}");
+        }
+    }
+    
+    private void ViewDetails(JournalEntry entry)
+    {
+        // В реальном приложении здесь было бы модальное окно с деталями
+        Console.WriteLine($"Просмотр деталей записи {entry.Id}");
+    }
+    
+    private void ViewPhoto(JournalEntry entry)
+    {
+        // В реальном приложении здесь было бы модальное окно с фото
+        Console.WriteLine($"Просмотр фото для записи {entry.Id}");
+    }
+    
+    private string GetDecisionClass(AccessDecision decision)
+    {
+        return decision switch
+        {
+            AccessDecision.Granted => "badge-granted",
+            AccessDecision.Denied => "badge-denied",
+            AccessDecision.Pending => "badge-pending",
+            _ => "badge-error"
+        };
+    }
+    
+    private string GetDecisionText(AccessDecision decision)
+    {
+        return decision switch
+        {
+            AccessDecision.Granted => "Разрешён",
+            AccessDecision.Denied => "Запрещён",
+            AccessDecision.Pending => "Ожидание",
+            _ => "Ошибка"
+        };
+    }
+    
+    public class JournalSearchModel
+    {
+        public string Query { get; set; } = "";
+        public int? CheckpointId { get; set; }
+        public int? CameraId { get; set; }
+        public DateTime? DateFrom { get; set; }
+        public DateTime? DateTo { get; set; }
+        public AccessDecision? Decision { get; set; }
+    }
+}

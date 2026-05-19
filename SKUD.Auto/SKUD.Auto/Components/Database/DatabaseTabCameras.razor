@@ -1,0 +1,256 @@
+@inject ICameraService CameraService
+@inject ICheckpointService CheckpointService
+
+<div class="database-tab">
+    <div class="tab-header">
+        <h2>Управление камерами</h2>
+        <button class="btn btn-primary" @onclick="ShowAddForm">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            Добавить камеру
+        </button>
+    </div>
+
+    @if (showAddForm)
+    {
+        <div class="add-form">
+            <h3>@(editingCamera == null ? "Добавление новой камеры" : "Редактирование камеры")</h3>
+            
+            <EditForm Model="newCamera" OnValidSubmit="SaveCamera">
+                <DataAnnotationsValidator />
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="cameraName">Название *</label>
+                        <InputText @bind-Value="newCamera.Name" id="cameraName" class="form-input" />
+                        <ValidationMessage For="@(() => newCamera.Name)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="cameraStreamUrl">URL потока *</label>
+                        <InputText @bind-Value="newCamera.StreamUrl" id="cameraStreamUrl" class="form-input" />
+                        <ValidationMessage For="@(() => newCamera.StreamUrl)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="cameraCheckpoint">КПП *</label>
+                        <InputSelect @bind-Value="newCamera.CheckpointId" id="cameraCheckpoint" class="form-select">
+                            <option value="">Выберите КПП</option>
+                            @foreach (var checkpoint in checkpoints)
+                            {
+                                <option value="@checkpoint.Id">@checkpoint.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => newCamera.CheckpointId)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="cameraStatus">Статус</label>
+                        <InputSelect @bind-Value="newCamera.Status" id="cameraStatus" class="form-select">
+                            <option value="@CameraStatus.Active">Активна</option>
+                            <option value="@CameraStatus.Inactive">Неактивна</option>
+                            <option value="@CameraStatus.Maintenance">Обслуживание</option>
+                            <option value="@CameraStatus.Error">Ошибка</option>
+                        </InputSelect>
+                    </div>
+                </div>
+                
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        @(editingCamera == null ? "Добавить" : "Сохранить")
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="CancelAddForm">
+                        Отмена
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (cameras.Any())
+    {
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Название</th>
+                        <th>URL потока</th>
+                        <th>КПП</th>
+                        <th>Статус</th>
+                        <th>Последняя активность</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var camera in cameras)
+                    {
+                        <tr>
+                            <td>@camera.Id</td>
+                            <td>@camera.Name</td>
+                            <td class="text-truncate" title="@camera.StreamUrl">@camera.StreamUrl</td>
+                            <td>@(camera.Checkpoint?.Name ?? "-")</td>
+                            <td>
+                                <span class="status-badge @GetStatusClass(camera.Status)">
+                                    @GetStatusText(camera.Status)
+                                </span>
+                            </td>
+                            <td>
+                                @if (camera.LastActiveTime.HasValue)
+                                {
+                                    @camera.LastActiveTime.Value.ToString("dd.MM.yyyy HH:mm")
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-icon btn-edit" @onclick="() => EditCamera(camera)" title="Редактировать">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M12 4H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7"></path>
+                                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                        </svg>
+                                    </button>
+                                    <button class="btn-icon btn-delete" @onclick="() => DeleteCamera(camera.Id)" title="Удалить">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="3 6 5 6 21 6"></polyline>
+                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                            <line x1="10" y1="11" x2="10" y2="17"></line>
+                                            <line x1="14" y1="11" x2="14" y2="17"></line>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <p>Нет данных о камерах</p>
+            <button class="btn btn-primary" @onclick="ShowAddForm">
+                Добавить первую камеру
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Camera> cameras = new();
+    private List<Checkpoint> checkpoints = new();
+    private Camera newCamera = new();
+    private Camera? editingCamera = null;
+    private bool showAddForm = false;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+    
+    private async Task LoadData()
+    {
+        cameras = await CameraService.GetAllAsync();
+        checkpoints = await CheckpointService.GetAllAsync();
+    }
+    
+    private void ShowAddForm()
+    {
+        newCamera = new Camera();
+        editingCamera = null;
+        showAddForm = true;
+    }
+    
+    private async Task SaveCamera()
+    {
+        try
+        {
+            if (editingCamera == null)
+            {
+                await CameraService.CreateAsync(newCamera);
+            }
+            else
+            {
+                newCamera.Id = editingCamera.Id;
+                await CameraService.UpdateAsync(newCamera);
+            }
+            
+            await LoadData();
+            CancelAddForm();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка сохранения камеры: {ex.Message}");
+        }
+    }
+    
+    private void EditCamera(Camera camera)
+    {
+        newCamera = new Camera
+        {
+            Id = camera.Id,
+            Name = camera.Name,
+            StreamUrl = camera.StreamUrl,
+            Status = camera.Status,
+            CheckpointId = camera.CheckpointId
+        };
+        
+        editingCamera = camera;
+        showAddForm = true;
+    }
+    
+    private async Task DeleteCamera(int id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Вы уверены, что хотите удалить эту камеру?"))
+        {
+            try
+            {
+                await CameraService.DeleteAsync(id);
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Ошибка удаления камеры: {ex.Message}");
+            }
+        }
+    }
+    
+    private void CancelAddForm()
+    {
+        showAddForm = false;
+        newCamera = new Camera();
+        editingCamera = null;
+    }
+    
+    private string GetStatusClass(CameraStatus status)
+    {
+        return status switch
+        {
+            CameraStatus.Active => "status-active",
+            CameraStatus.Inactive => "status-inactive",
+            CameraStatus.Maintenance => "status-maintenance",
+            CameraStatus.Error => "status-error",
+            _ => "status-unknown"
+        };
+    }
+    
+    private string GetStatusText(CameraStatus status)
+    {
+        return status switch
+        {
+            CameraStatus.Active => "Активна",
+            CameraStatus.Inactive => "Неактивна",
+            CameraStatus.Maintenance => "Обслуживание",
+            CameraStatus.Error => "Ошибка",
+            _ => "Неизвестно"
+        };
+    }
+    
+    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+}

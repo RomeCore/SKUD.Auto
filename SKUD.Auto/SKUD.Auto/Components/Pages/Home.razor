@@ -1,0 +1,189 @@
+@page "/"
+@inject IJournalService JournalService
+@inject IVehicleService VehicleService
+@inject ICheckpointService CheckpointService
+
+@rendermode InteractiveServer
+
+<PageTitle>Главная - SKUD.Auto</PageTitle>
+
+<div class="dashboard">
+	<h1>Система контроля доступа для автотранспорта</h1>
+	
+	<div class="stats-grid">
+		<div class="stat-card">
+			<div class="stat-icon">
+				<span class="material-icons">directions_car</span>
+			</div>
+			<div class="stat-content">
+				<h3>Транспортные средства</h3>
+				<p class="stat-value">@vehiclesCount</p>
+				<p class="stat-label">зарегистрировано</p>
+			</div>
+		</div>
+		
+		<div class="stat-card">
+			<div class="stat-icon">
+				<span class="material-icons">account_circle</span>
+			</div>
+			<div class="stat-content">
+				<h3>Владельцы</h3>
+				<p class="stat-value">@ownersCount</p>
+				<p class="stat-label">в системе</p>
+			</div>
+		</div>
+		
+		<div class="stat-card">
+			<div class="stat-icon">
+				<span class="material-icons">flag</span>
+			</div>
+			<div class="stat-content">
+				<h3>КПП</h3>
+				<p class="stat-value">@checkpointsCount</p>
+				<p class="stat-label">активных</p>
+			</div>
+		</div>
+		
+		<div class="stat-card">
+			<div class="stat-icon">
+				<span class="material-icons">video_camera_back</span>
+			</div>
+			<div class="stat-content">
+				<h3>Камеры</h3>
+				<p class="stat-value">@camerasCount</p>
+				<p class="stat-label">в работе</p>
+			</div>
+		</div>
+	</div>
+	
+	<div class="recent-activity">
+		<h2>Последние проезды</h2>
+		@if (recentEntries.Any())
+		{
+			<table class="activity-table">
+				<thead>
+					<tr>
+						<th>Время</th>
+						<th>Номер</th>
+						<th>КПП</th>
+						<th>Статус</th>
+					</tr>
+				</thead>
+				<tbody>
+					@foreach (var entry in recentEntries)
+					{
+						<tr>
+							<td>@entry.Timestamp.ToString("HH:mm")</td>
+							<td class="license-plate">@entry.LicensePlate</td>
+							<td>@(entry.Checkpoint?.Name ?? "Неизвестно")</td>
+							<td>
+								<span class="status-badge @GetStatusClass(entry.Decision)">
+									@GetStatusText(entry.Decision)
+								</span>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		}
+		else
+		{
+			<p>Нет данных о проездах</p>
+		}
+	</div>
+	
+	<div class="quick-actions">
+		<h2>Быстрые действия</h2>
+		<div class="actions-grid">
+			<a href="/monitoring" class="action-card">
+				<div class="action-icon">
+					<span class="material-symbols-outlined">
+						eye_tracking
+					</span>
+				</div>
+				<h3>Мониторинг</h3>
+				<p>Наблюдение за КПП в реальном времени</p>
+			</a>
+			
+			<a href="/journal" class="action-card">
+				<div class="action-icon">
+					<span class="material-symbols-outlined">
+						article
+					</span>
+				</div>
+				<h3>Журнал</h3>
+				<p>Просмотр истории проездов</p>
+			</a>
+			
+			<a href="/database" class="action-card">
+				<div class="action-icon">
+					<span class="material-symbols-outlined">
+						database
+					</span>
+				</div>
+				<h3>База данных</h3>
+				<p>Управление данными системы</p>
+			</a>
+		</div>
+	</div>
+</div>
+
+@code {
+	private int vehiclesCount = 0;
+	private int ownersCount = 0;
+	private int checkpointsCount = 0;
+	private int camerasCount = 0;
+	private List<JournalEntry> recentEntries = new();
+	
+	protected override async Task OnInitializedAsync()
+	{
+		await LoadDashboardData();
+	}
+	
+	private async Task LoadDashboardData()
+	{
+		try
+		{
+			// Загружаем статистику
+			var vehicles = await VehicleService.GetAllAsync();
+			vehiclesCount = vehicles.Count;
+			
+			var checkpoints = await CheckpointService.GetActiveAsync();
+			checkpointsCount = checkpoints.Count;
+			camerasCount = checkpoints.Sum(c => c.Cameras.Count);
+			
+			// Для владельцев нужно получить через сервис владельцев
+			// Пока используем временное решение
+			ownersCount = vehicles.Select(v => v.OwnerId).Distinct().Count();
+			
+			// Загружаем последние проезды
+			recentEntries = await JournalService.GetRecentAsync(10);
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Ошибка загрузки данных: {ex.Message}");
+		}
+	}
+	
+	private string GetStatusClass(AccessDecision decision)
+	{
+		return decision switch
+		{
+			AccessDecision.Granted => "status-granted",
+			AccessDecision.Denied => "status-denied",
+			AccessDecision.Pending => "status-pending",
+			_ => "status-error"
+		};
+	}
+	
+	private string GetStatusText(AccessDecision decision)
+	{
+		return decision switch
+		{
+			AccessDecision.Granted => "Разрешён",
+			AccessDecision.Denied => "Запрещён",
+			AccessDecision.Pending => "Ожидание",
+			_ => "Ошибка"
+		};
+	}
+}

@@ -1,0 +1,334 @@
+@inject IVehicleService VehicleService
+@inject IOwnerService OwnerService
+
+<div class="database-tab">
+    <div class="tab-header">
+        <h2>Управление транспортными средствами</h2>
+        <div class="search-box">
+            <input type="text" @bind="searchQuery" @bind:event="oninput" placeholder="Поиск по номеру, марке или владельцу" />
+            <button class="btn-icon" @onclick="SearchVehicles">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.35-4.35"></path>
+                </svg>
+            </button>
+        </div>
+        <button class="btn btn-primary" @onclick="ShowAddForm">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            Добавить ТС
+        </button>
+    </div>
+
+    @if (showAddForm)
+    {
+        <div class="add-form">
+            <h3>@(editingVehicle == null ? "Добавление нового ТС" : "Редактирование ТС")</h3>
+            
+            <EditForm Model="newVehicle" OnValidSubmit="SaveVehicle">
+                <DataAnnotationsValidator />
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="vehicleLicensePlate">Гос. номер *</label>
+                        <InputText @bind-Value="newVehicle.LicensePlate" id="vehicleLicensePlate" class="form-input" />
+                        <ValidationMessage For="@(() => newVehicle.LicensePlate)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="vehicleBrand">Марка *</label>
+                        <InputText @bind-Value="newVehicle.Brand" id="vehicleBrand" class="form-input" />
+                        <ValidationMessage For="@(() => newVehicle.Brand)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="vehicleModel">Модель *</label>
+                        <InputText @bind-Value="newVehicle.Model" id="vehicleModel" class="form-input" />
+                        <ValidationMessage For="@(() => newVehicle.Model)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="vehicleColor">Цвет</label>
+                        <InputText @bind-Value="newVehicle.Color" id="vehicleColor" class="form-input" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="vehicleYear">Год выпуска</label>
+                        <InputNumber @bind-Value="newVehicle.Year" id="vehicleYear" class="form-input" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="vehicleOwner">Владелец *</label>
+                        <select @bind="selectedOwnerId" id="vehicleOwner" class="form-input">
+                            <option value="">Выберите владельца</option>
+                            @foreach (var owner in ownersList)
+                            {
+                                <option value="@owner.Id">@owner.FullName</option>
+                            }
+                        </select>
+                        <ValidationMessage For="@(() => newVehicle.OwnerId)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="vehicleDescription">Описание</label>
+                        <InputTextArea @bind-Value="newVehicle.Description" id="vehicleDescription" class="form-input" rows="3" />
+                    </div>
+                </div>
+                
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        @(editingVehicle == null ? "Добавить" : "Сохранить")
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="CancelAddForm">
+                        Отмена
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (vehicles.Any())
+    {
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Гос. номер</th>
+                        <th>Марка/Модель</th>
+                        <th>Цвет</th>
+                        <th>Год</th>
+                        <th>Владелец</th>
+                        <th>Описание</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var vehicle in vehicles)
+                    {
+                        <tr>
+                            <td>@vehicle.Id</td>
+                            <td>
+                                <span class="license-plate">@vehicle.LicensePlate</span>
+                            </td>
+                            <td>
+                                <div class="vehicle-brand-model">
+                                    <strong>@vehicle.Brand</strong>
+                                    <span>@vehicle.Model</span>
+                                </div>
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(vehicle.Color))
+                                {
+                                    <span class="color-badge" style="background-color: @GetColorHex(vehicle.Color)">
+                                        @vehicle.Color
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                            <td>@(vehicle.Year?.ToString() ?? "-")</td>
+                            <td>
+                                @if (vehicle.Owner != null)
+                                {
+                                    <div class="owner-info">
+                                        <div>@vehicle.Owner.FullName</div>
+                                        <small class="text-muted">@vehicle.Owner.PhoneNumber</small>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Не указан</span>
+                                }
+                            </td>
+                            <td class="text-truncate" title="@vehicle.Description">
+                                @(vehicle.Description ?? "-")
+                            </td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-icon btn-edit" @onclick="() => EditVehicle(vehicle)" title="Редактировать">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M12 4H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7"></path>
+                                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                        </svg>
+                                    </button>
+                                    <button class="btn-icon btn-delete" @onclick="() => DeleteVehicle(vehicle.Id)" title="Удалить">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="3 6 5 6 21 6"></polyline>
+                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                            <line x1="10" y1="11" x2="10" y2="17"></line>
+                                            <line x1="14" y1="11" x2="14" y2="17"></line>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <p>Нет данных о транспортных средствах</p>
+            <button class="btn btn-primary" @onclick="ShowAddForm">
+                Добавить первое ТС
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Vehicle> vehicles = new();
+    private List<Owner> ownersList = new();
+    private Vehicle newVehicle = new();
+    private Vehicle? editingVehicle = null;
+    private bool showAddForm = false;
+    private string searchQuery = "";
+    private int? selectedOwnerId;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+        await LoadOwners();
+    }
+    
+    private async Task LoadData()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            vehicles = await VehicleService.GetAllAsync();
+        }
+        else
+        {
+            vehicles = await SearchVehiclesAsync();
+        }
+    }
+    
+    private async Task<List<Vehicle>> SearchVehiclesAsync()
+    {
+        // Простая фильтрация на клиенте
+        var allVehicles = await VehicleService.GetAllAsync();
+        return allVehicles.Where(v => 
+            v.LicensePlate.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+            v.Brand.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+            v.Model.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+            v.Owner?.FullName?.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) == true
+        ).ToList();
+    }
+    
+    private async Task LoadOwners()
+    {
+        ownersList = await OwnerService.GetAllAsync();
+    }
+    
+    private async Task SearchVehicles()
+    {
+        await LoadData();
+    }
+    
+    private void ShowAddForm()
+    {
+        newVehicle = new Vehicle();
+        editingVehicle = null;
+        selectedOwnerId = null;
+        showAddForm = true;
+    }
+    
+    private async Task SaveVehicle()
+    {
+        try
+        {
+            if (selectedOwnerId.HasValue)
+            {
+                newVehicle.OwnerId = selectedOwnerId.Value;
+            }
+            
+            if (editingVehicle == null)
+            {
+                await VehicleService.CreateAsync(newVehicle);
+            }
+            else
+            {
+                newVehicle.Id = editingVehicle.Id;
+                await VehicleService.UpdateAsync(newVehicle);
+            }
+            
+            await LoadData();
+            CancelAddForm();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка сохранения ТС: {ex.Message}");
+        }
+    }
+    
+    private void EditVehicle(Vehicle vehicle)
+    {
+        newVehicle = new Vehicle
+        {
+            Id = vehicle.Id,
+            LicensePlate = vehicle.LicensePlate,
+            Brand = vehicle.Brand,
+            Model = vehicle.Model,
+            Color = vehicle.Color,
+            Year = vehicle.Year,
+            Description = vehicle.Description,
+            OwnerId = vehicle.OwnerId
+        };
+        
+        selectedOwnerId = vehicle.OwnerId;
+        editingVehicle = vehicle;
+        showAddForm = true;
+    }
+    
+    private async Task DeleteVehicle(int id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Вы уверены, что хотите удалить это транспортное средство?"))
+        {
+            try
+            {
+                await VehicleService.DeleteAsync(id);
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Ошибка удаления ТС: {ex.Message}");
+            }
+        }
+    }
+    
+    private void CancelAddForm()
+    {
+        showAddForm = false;
+        newVehicle = new Vehicle();
+        editingVehicle = null;
+        selectedOwnerId = null;
+    }
+    
+    private string GetColorHex(string color)
+    {
+        var colorMap = new Dictionary<string, string>
+        {
+            { "Красный", "#ff0000" },
+            { "Синий", "#0000ff" },
+            { "Зеленый", "#00ff00" },
+            { "Черный", "#000000" },
+            { "Белый", "#ffffff" },
+            { "Серый", "#808080" },
+            { "Желтый", "#ffff00" },
+            { "Оранжевый", "#ffa500" },
+            { "Фиолетовый", "#800080" },
+            { "Коричневый", "#a52a2a" }
+        };
+        
+        return colorMap.TryGetValue(color, out var hex) ? hex : "#cccccc";
+    }
+    
+    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+}

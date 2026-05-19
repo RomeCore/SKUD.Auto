@@ -1,0 +1,272 @@
+@page "/database-test"
+@using SKUD.Auto.Data
+@using SKUD.Auto.Data.Models
+@using SKUD.Auto.Services
+@inject ApplicationDbContext DbContext
+@inject IOwnerService OwnerService
+@inject IVehicleService VehicleService
+@rendermode InteractiveServer
+
+<PageTitle>Тест базы данных</PageTitle>
+
+<h1>Тестирование подключения к базе данных</h1>
+
+@if (isLoading)
+{
+    <p>Загрузка...</p>
+}
+else
+{
+    <div class="card">
+        <h3>Статус подключения</h3>
+        <p>База данных: @(isConnected ? "✅ Подключено" : "❌ Ошибка подключения")</p>
+        <p>Сообщение: @connectionMessage</p>
+    </div>
+
+    <div class="card">
+        <h3>Данные в базе</h3>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Таблица</th>
+                    <th>Количество записей</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Владельцы</td>
+                    <td>@ownersCount</td>
+                </tr>
+                <tr>
+                    <td>Транспортные средства</td>
+                    <td>@vehiclesCount</td>
+                </tr>
+                <tr>
+                    <td>КПП</td>
+                    <td>@checkpointsCount</td>
+                </tr>
+                <tr>
+                    <td>Камеры</td>
+                    <td>@camerasCount</td>
+                </tr>
+                <tr>
+                    <td>Правила доступа</td>
+                    <td>@accessRulesCount</td>
+                </tr>
+                <tr>
+                    <td>Записи журнала</td>
+                    <td>@journalEntriesCount</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>Тестовые операции</h3>
+        <button class="btn btn-primary" @onclick="SeedTestData" disabled="@isSeeding">
+            @(isSeeding ? "Создание данных..." : "Создать тестовые данные")
+        </button>
+        
+        @if (!string.IsNullOrEmpty(seedResult))
+        {
+            <div class="alert alert-info mt-3">
+                @seedResult
+            </div>
+        }
+    </div>
+
+    @if (owners.Any())
+    {
+        <div class="card">
+            <h3>Владельцы</h3>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>ФИО</th>
+                        <th>Телефон</th>
+                        <th>Email</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var owner in owners)
+                    {
+                        <tr>
+                            <td>@owner.Id</td>
+                            <td>@owner.FullName</td>
+                            <td>@owner.PhoneNumber</td>
+                            <td>@owner.Email</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (vehicles.Any())
+    {
+        <div class="card">
+            <h3>Транспортные средства</h3>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Номер</th>
+                        <th>Марка/Модель</th>
+                        <th>Цвет</th>
+                        <th>Владелец</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var vehicle in vehicles)
+                    {
+                        <tr>
+                            <td>@vehicle.Id</td>
+                            <td>@vehicle.LicensePlate</td>
+                            <td>@vehicle.Brand @vehicle.Model</td>
+                            <td>@vehicle.Color</td>
+                            <td>@(vehicle.Owner?.FullName ?? "Не указан")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private bool isLoading = true;
+    private bool isConnected = false;
+    private string connectionMessage = "";
+    private bool isSeeding = false;
+    private string seedResult = "";
+    
+    private int ownersCount = 0;
+    private int vehiclesCount = 0;
+    private int checkpointsCount = 0;
+    private int camerasCount = 0;
+    private int accessRulesCount = 0;
+    private int journalEntriesCount = 0;
+    
+    private List<Owner> owners = new();
+    private List<Vehicle> vehicles = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CheckDatabaseConnection();
+        await LoadData();
+        isLoading = false;
+    }
+
+    private async Task CheckDatabaseConnection()
+    {
+        try
+        {
+            isConnected = await DbContext.Database.CanConnectAsync();
+            connectionMessage = isConnected 
+                ? "Подключение к PostgreSQL успешно установлено" 
+                : "Не удалось подключиться к базе данных";
+        }
+        catch (Exception ex)
+        {
+            isConnected = false;
+            connectionMessage = $"Ошибка: {ex.Message}";
+        }
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            ownersCount = DbContext.Owners.Count();
+            vehiclesCount = DbContext.Vehicles.Count();
+            checkpointsCount = DbContext.Checkpoints.Count();
+            camerasCount = DbContext.Cameras.Count();
+            accessRulesCount = DbContext.AccessRules.Count();
+            journalEntriesCount = DbContext.JournalEntries.Count();
+            
+            owners = await OwnerService.GetAllAsync();
+            vehicles = await VehicleService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            connectionMessage += $"\nОшибка загрузки данных: {ex.Message}";
+        }
+    }
+
+    private async Task SeedTestData()
+    {
+        isSeeding = true;
+        seedResult = "";
+        StateHasChanged();
+
+        try
+        {
+            // Проверяем, есть ли уже данные
+            if (DbContext.Owners.Any())
+            {
+                seedResult = "В базе данных уже есть данные";
+                isSeeding = false;
+                StateHasChanged();
+                return;
+            }
+
+            // Создаем тестовые данные
+            var owner1 = new Owner
+            {
+                FirstName = "Иван",
+                LastName = "Иванов",
+                PhoneNumber = "+79161234567",
+                Email = "ivanov@example.com"
+            };
+
+            var owner2 = new Owner
+            {
+                FirstName = "Петр",
+                LastName = "Петров",
+                PhoneNumber = "+79162345678",
+                Email = "petrov@example.com"
+            };
+
+            await OwnerService.CreateAsync(owner1);
+            await OwnerService.CreateAsync(owner2);
+
+            var vehicle1 = new Vehicle
+            {
+                LicensePlate = "А001АА 777",
+                Brand = "Toyota",
+                Model = "Camry",
+                Color = "Черный",
+                Year = 2022,
+                OwnerId = owner1.Id
+            };
+
+            var vehicle2 = new Vehicle
+            {
+                LicensePlate = "В002ВВ 777",
+                Brand = "Lada",
+                Model = "Vesta",
+                Color = "Белый",
+                Year = 2021,
+                OwnerId = owner2.Id
+            };
+
+            await VehicleService.CreateAsync(vehicle1);
+            await VehicleService.CreateAsync(vehicle2);
+
+            seedResult = "Тестовые данные успешно созданы!";
+            
+            // Обновляем данные на странице
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            seedResult = $"Ошибка при создании тестовых данных: {ex.Message}";
+        }
+        finally
+        {
+            isSeeding = false;
+            StateHasChanged();
+        }
+    }
+}

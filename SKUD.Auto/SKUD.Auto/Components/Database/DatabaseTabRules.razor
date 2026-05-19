@@ -1,0 +1,437 @@
+@inject IAccessRuleService AccessRuleService
+@inject IVehicleService VehicleService
+@inject ICheckpointService CheckpointService
+
+<div class="database-tab">
+    <div class="tab-header">
+        <h2>Управление правилами доступа</h2>
+        <button class="btn btn-primary" @onclick="ShowAddForm">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            Добавить правило
+        </button>
+    </div>
+
+    @if (showAddForm)
+    {
+        <div class="add-form">
+            <h3>@(editingRule == null ? "Добавление нового правила" : "Редактирование правила")</h3>
+            
+            <EditForm Model="newRule" OnValidSubmit="SaveRule">
+                <DataAnnotationsValidator />
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="ruleName">Название правила *</label>
+                        <InputText @bind-Value="newRule.Name" id="ruleName" class="form-input" />
+                        <ValidationMessage For="@(() => newRule.Name)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ruleVehicle">Транспортное средство *</label>
+                        <select @bind="selectedVehicleId" id="ruleVehicle" class="form-input">
+                            <option value="">Выберите ТС</option>
+                            @foreach (var vehicle in vehiclesList)
+                            {
+                                <option value="@vehicle.Id">@vehicle.FullDescription</option>
+                            }
+                        </select>
+                        <ValidationMessage For="@(() => newRule.VehicleId)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ruleCheckpoint">КПП *</label>
+                        <select @bind="selectedCheckpointId" id="ruleCheckpoint" class="form-input">
+                            <option value="">Выберите КПП</option>
+                            @foreach (var checkpoint in checkpointsList)
+                            {
+                                <option value="@checkpoint.Id">@checkpoint.Name</option>
+                            }
+                        </select>
+                        <ValidationMessage For="@(() => newRule.CheckpointId)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ruleAccessType">Тип доступа *</label>
+                        <select @bind="selectedAccessType" id="ruleAccessType" class="form-input">
+                            <option value="">Выберите тип</option>
+                            <option value="0">Въезд</option>
+                            <option value="1">Выезд</option>
+                            <option value="2">Въезд и выезд</option>
+                        </select>
+                        <ValidationMessage For="@(() => newRule.AccessType)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ruleTimeFrom">Время начала (HH:mm)</label>
+                        <InputText @bind-Value="timeFrom" id="ruleTimeFrom" class="form-input" placeholder="00:00" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ruleTimeTo">Время окончания (HH:mm)</label>
+                        <InputText @bind-Value="timeTo" id="ruleTimeTo" class="form-input" placeholder="23:59" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ruleDaysOfWeek">Дни недели</label>
+                        <div class="days-of-week">
+                            @foreach (var day in daysOfWeek)
+                            {
+                                <label class="day-checkbox">
+                                    <input type="checkbox" checked="@day.Value" @onchange="@((e) => ToggleDay(day.Key, (bool)e.Value!))" />
+                                    <span>@day.Key.Substring(0, 2)</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ruleDescription">Описание</label>
+                        <InputTextArea @bind-Value="newRule.Description" id="ruleDescription" class="form-input" rows="3" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <InputCheckbox @bind-Value="newRule.IsActive" />
+                            Активное правило
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        @(editingRule == null ? "Добавить" : "Сохранить")
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="CancelAddForm">
+                        Отмена
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (rules.Any())
+    {
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Название</th>
+                        <th>Транспорт</th>
+                        <th>КПП</th>
+                        <th>Тип доступа</th>
+                        <th>Время</th>
+                        <th>Дни недели</th>
+                        <th>Статус</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var rule in rules)
+                    {
+                        <tr>
+                            <td>@rule.Id</td>
+                            <td>@rule.Name</td>
+                            <td>
+                                @if (rule.Vehicle != null)
+                                {
+                                    <div class="vehicle-info">
+                                        <div>@rule.Vehicle.LicensePlate</div>
+                                        <small class="text-muted">@rule.Vehicle.Brand @rule.Vehicle.Model</small>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Не указано</span>
+                                }
+                            </td>
+                            <td>
+                                @if (rule.Checkpoint != null)
+                                {
+                                    <div>@rule.Checkpoint.Name</div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Не указано</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="access-type-badge @GetAccessTypeClass(rule.AccessType)">
+                                    @GetAccessTypeText(rule.AccessType)
+                                </span>
+                            </td>
+                            <td>
+                                @if (rule.TimeFrom.HasValue && rule.TimeTo.HasValue)
+                                {
+                                    <div>@rule.TimeFrom.Value.ToString(@"hh\:mm") - @rule.TimeTo.Value.ToString(@"hh\:mm")</div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Круглосуточно</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="days-display">
+                                    @if (!string.IsNullOrEmpty(rule.DaysOfWeek))
+                                    {
+                                        var days = rule.DaysOfWeek.Split(',');
+                                        foreach (var day in days.Take(3))
+                                        {
+                                            <span class="day-tag">@day.Substring(0, 2)</span>
+                                        }
+                                        @if (days.Length > 3)
+                                        {
+                                            <span class="day-tag more">+@(days.Length - 3)</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Все дни</span>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <span class="status-badge @(rule.IsActive ? "status-active" : "status-inactive")">
+                                    @(rule.IsActive ? "Активно" : "Неактивно")
+                                </span>
+                            </td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-icon btn-edit" @onclick="() => EditRule(rule)" title="Редактировать">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M12 4H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7"></path>
+                                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                        </svg>
+                                    </button>
+                                    <button class="btn-icon btn-delete" @onclick="() => DeleteRule(rule.Id)" title="Удалить">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="3 6 5 6 21 6"></polyline>
+                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                            <line x1="10" y1="11" x2="10" y2="17"></line>
+                                            <line x1="14" y1="11" x2="14" y2="17"></line>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <p>Нет правил доступа</p>
+            <button class="btn btn-primary" @onclick="ShowAddForm">
+                Добавить первое правило
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<AccessRule> rules = new();
+    private List<Vehicle> vehiclesList = new();
+    private List<Checkpoint> checkpointsList = new();
+    private AccessRule newRule = new();
+    private AccessRule? editingRule = null;
+    private bool showAddForm = false;
+    private int? selectedVehicleId;
+    private int? selectedCheckpointId;
+    private AccessType? selectedAccessType;
+    private string timeFrom = "";
+    private string timeTo = "";
+    private Dictionary<string, bool> daysOfWeek = new()
+    {
+        { "Понедельник", true },
+        { "Вторник", true },
+        { "Среда", true },
+        { "Четверг", true },
+        { "Пятница", true },
+        { "Суббота", true },
+        { "Воскресенье", true }
+    };
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+        await LoadVehicles();
+        await LoadCheckpoints();
+    }
+    
+    private async Task LoadData()
+    {
+        rules = await AccessRuleService.GetAllAsync();
+    }
+    
+    private async Task LoadVehicles()
+    {
+        vehiclesList = await VehicleService.GetAllAsync();
+    }
+    
+    private async Task LoadCheckpoints()
+    {
+        checkpointsList = await CheckpointService.GetAllAsync();
+    }
+    
+    private void ShowAddForm()
+    {
+        newRule = new AccessRule { IsActive = true };
+        editingRule = null;
+        selectedVehicleId = null;
+        selectedCheckpointId = null;
+        selectedAccessType = null;
+        timeFrom = "";
+        timeTo = "";
+        ResetDaysOfWeek();
+        showAddForm = true;
+    }
+    
+    private async Task SaveRule()
+    {
+        try
+        {
+            newRule.VehicleId = selectedVehicleId ?? 0;
+            newRule.CheckpointId = selectedCheckpointId ?? 0;
+            newRule.AccessType = selectedAccessType ?? AccessType.Entry;
+            
+            if (!string.IsNullOrEmpty(timeFrom) && TimeSpan.TryParse(timeFrom, out var fromTime))
+            {
+                newRule.TimeFrom = fromTime;
+            }
+            
+            if (!string.IsNullOrEmpty(timeTo) && TimeSpan.TryParse(timeTo, out var toTime))
+            {
+                newRule.TimeTo = toTime;
+            }
+            
+            newRule.DaysOfWeek = string.Join(",", daysOfWeek.Where(d => d.Value).Select(d => d.Key));
+            
+            if (editingRule == null)
+            {
+                await AccessRuleService.CreateAsync(newRule);
+            }
+            else
+            {
+                newRule.Id = editingRule.Id;
+                await AccessRuleService.UpdateAsync(newRule);
+            }
+            
+            await LoadData();
+            CancelAddForm();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка сохранения правила: {ex.Message}");
+        }
+    }
+    
+    private void EditRule(AccessRule rule)
+    {
+        newRule = new AccessRule
+        {
+            Id = rule.Id,
+            Name = rule.Name,
+            VehicleId = rule.VehicleId,
+            CheckpointId = rule.CheckpointId,
+            AccessType = rule.AccessType,
+            TimeFrom = rule.TimeFrom,
+            TimeTo = rule.TimeTo,
+            DaysOfWeek = rule.DaysOfWeek,
+            Description = rule.Description,
+            IsActive = rule.IsActive
+        };
+        
+        selectedVehicleId = rule.VehicleId;
+        selectedCheckpointId = rule.CheckpointId;
+        selectedAccessType = rule.AccessType;
+        timeFrom = rule.TimeFrom?.ToString(@"hh\:mm") ?? "";
+        timeTo = rule.TimeTo?.ToString(@"hh\:mm") ?? "";
+        
+        if (!string.IsNullOrEmpty(rule.DaysOfWeek))
+        {
+            var ruleDays = rule.DaysOfWeek.Split(',');
+            foreach (var day in daysOfWeek.Keys.ToList())
+            {
+                daysOfWeek[day] = ruleDays.Contains(day);
+            }
+        }
+        else
+        {
+            ResetDaysOfWeek();
+        }
+        
+        editingRule = rule;
+        showAddForm = true;
+    }
+    
+    private async Task DeleteRule(int id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Вы уверены, что хотите удалить это правило доступа?"))
+        {
+            try
+            {
+                await AccessRuleService.DeleteAsync(id);
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Ошибка удаления правила: {ex.Message}");
+            }
+        }
+    }
+    
+    private void CancelAddForm()
+    {
+        showAddForm = false;
+        newRule = new AccessRule();
+        editingRule = null;
+        selectedVehicleId = null;
+        selectedCheckpointId = null;
+        selectedAccessType = null;
+        timeFrom = "";
+        timeTo = "";
+        ResetDaysOfWeek();
+    }
+    
+    private void ToggleDay(string day, bool isChecked)
+    {
+        daysOfWeek[day] = isChecked;
+    }
+    
+    private void ResetDaysOfWeek()
+    {
+        foreach (var day in daysOfWeek.Keys.ToList())
+        {
+            daysOfWeek[day] = true;
+        }
+    }
+    
+    private string GetAccessTypeClass(AccessType accessType)
+    {
+        return accessType switch
+        {
+            AccessType.Entry => "access-entry",
+            AccessType.Exit => "access-exit",
+            AccessType.Both => "access-both",
+            _ => ""
+        };
+    }
+    
+    private string GetAccessTypeText(AccessType accessType)
+    {
+        return accessType switch
+        {
+            AccessType.Entry => "Въезд",
+            AccessType.Exit => "Выезд",
+            AccessType.Both => "Въезд/Выезд",
+            _ => "Неизвестно"
+        };
+    }
+    
+    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+}

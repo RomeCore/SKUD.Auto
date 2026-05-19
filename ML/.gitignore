@@ -1,0 +1,52 @@
+# Виртуальное окружение
+venv/
+.venv/
+env/
+.env/
+
+# PyCharm / IDE
+.idea/
+*.swp
+*.swo
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Модели (большие бинарники)
+*.pt
+*.pth
+*.onnx
+*.weights
+checkpoints/
+models/
+
+# Изображения для тестов
+inference/
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.bmp
+
+# Логи
+*.log
+logs/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ML flow
+mlruns/

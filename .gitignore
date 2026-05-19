@@ -1,0 +1,74 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# Build results
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# .NET
+*.csproj.user
+*.dbmdl
+*.dbproj.slngen
+*.jfm
+*.pfx
+*.publishsettings
+node_modules/
+
+# NuGet
+*.nupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+
+# dotnet
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Docker
+docker-compose.override.yml
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# Python (ML)
+ML/venv/
+ML/__pycache__/
+ML/**/__pycache__/
+ML/*.pyc
+ML/.venv/
+
+# IDE
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Integrai (служебная папка)
+.integrai/
+
+# Secrets
+appsettings.*.local.json
+*. secrets.json

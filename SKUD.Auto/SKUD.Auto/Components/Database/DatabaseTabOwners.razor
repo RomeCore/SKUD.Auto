@@ -1,0 +1,258 @@
+@inject IOwnerService OwnerService
+
+<div class="database-tab">
+    <div class="tab-header">
+        <h2>Управление владельцами</h2>
+        <div class="search-box">
+            <input type="text" @bind="searchQuery" @bind:event="oninput" placeholder="Поиск по ФИО, телефону или email" />
+            <button class="btn-icon" @onclick="SearchOwners">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.35-4.35"></path>
+                </svg>
+            </button>
+        </div>
+        <button class="btn btn-primary" @onclick="ShowAddForm">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            Добавить владельца
+        </button>
+    </div>
+
+    @if (showAddForm)
+    {
+        <div class="add-form">
+            <h3>@(editingOwner == null ? "Добавление нового владельца" : "Редактирование владельца")</h3>
+            
+            <EditForm Model="newOwner" OnValidSubmit="SaveOwner">
+                <DataAnnotationsValidator />
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="ownerLastName">Фамилия *</label>
+                        <InputText @bind-Value="newOwner.LastName" id="ownerLastName" class="form-input" />
+                        <ValidationMessage For="@(() => newOwner.LastName)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ownerFirstName">Имя *</label>
+                        <InputText @bind-Value="newOwner.FirstName" id="ownerFirstName" class="form-input" />
+                        <ValidationMessage For="@(() => newOwner.FirstName)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ownerMiddleName">Отчество</label>
+                        <InputText @bind-Value="newOwner.MiddleName" id="ownerMiddleName" class="form-input" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ownerPhone">Телефон *</label>
+                        <InputText @bind-Value="newOwner.PhoneNumber" id="ownerPhone" class="form-input" />
+                        <ValidationMessage For="@(() => newOwner.PhoneNumber)" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ownerEmail">Email *</label>
+                        <InputText @bind-Value="newOwner.Email" id="ownerEmail" class="form-input" />
+                        <ValidationMessage For="@(() => newOwner.Email)" />
+                    </div>
+                </div>
+                
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        @(editingOwner == null ? "Добавить" : "Сохранить")
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="CancelAddForm">
+                        Отмена
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (owners.Any())
+    {
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>ФИО</th>
+                        <th>Телефон</th>
+                        <th>Email</th>
+                        <th>Транспорт</th>
+                        <th>Дата регистрации</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var owner in owners)
+                    {
+                        <tr>
+                            <td>@owner.Id</td>
+                            <td>
+                                <div class="owner-name">
+                                    <strong>@owner.FullName</strong>
+                                </div>
+                            </td>
+                            <td>@owner.PhoneNumber</td>
+                            <td>@owner.Email</td>
+                            <td>
+                                @if (owner.Vehicles.Any())
+                                {
+                                    <div class="vehicles-list">
+                                        @foreach (var vehicle in owner.Vehicles.Take(2))
+                                        {
+                                            <span class="vehicle-tag" title="@vehicle.FullDescription">
+                                                @vehicle.LicensePlate
+                                            </span>
+                                        }
+                                        @if (owner.Vehicles.Count > 2)
+                                        {
+                                            <span class="vehicle-tag more">+@(owner.Vehicles.Count - 2)</span>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Нет транспорта</span>
+                                }
+                            </td>
+                            <td>@owner.CreatedAt.ToString("dd.MM.yyyy")</td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-icon btn-edit" @onclick="() => EditOwner(owner)" title="Редактировать">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M12 4H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7"></path>
+                                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                        </svg>
+                                    </button>
+                                    <button class="btn-icon btn-delete" @onclick="() => DeleteOwner(owner.Id)" title="Удалить">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="3 6 5 6 21 6"></polyline>
+                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                            <line x1="10" y1="11" x2="10" y2="17"></line>
+                                            <line x1="14" y1="11" x2="14" y2="17"></line>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <p>Нет данных о владельцах</p>
+            <button class="btn btn-primary" @onclick="ShowAddForm">
+                Добавить первого владельца
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Owner> owners = new();
+    private Owner newOwner = new();
+    private Owner? editingOwner = null;
+    private bool showAddForm = false;
+    private string searchQuery = "";
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+    
+    private async Task LoadData()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            owners = await OwnerService.GetAllAsync();
+        }
+        else
+        {
+            owners = await OwnerService.SearchAsync(searchQuery);
+        }
+    }
+    
+    private async Task SearchOwners()
+    {
+        await LoadData();
+    }
+    
+    private void ShowAddForm()
+    {
+        newOwner = new Owner();
+        editingOwner = null;
+        showAddForm = true;
+    }
+    
+    private async Task SaveOwner()
+    {
+        try
+        {
+            if (editingOwner == null)
+            {
+                await OwnerService.CreateAsync(newOwner);
+            }
+            else
+            {
+                newOwner.Id = editingOwner.Id;
+                await OwnerService.UpdateAsync(newOwner);
+            }
+            
+            await LoadData();
+            CancelAddForm();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Ошибка сохранения владельца: {ex.Message}");
+        }
+    }
+    
+    private void EditOwner(Owner owner)
+    {
+        newOwner = new Owner
+        {
+            Id = owner.Id,
+            FirstName = owner.FirstName,
+            LastName = owner.LastName,
+            MiddleName = owner.MiddleName,
+            PhoneNumber = owner.PhoneNumber,
+            Email = owner.Email
+        };
+        
+        editingOwner = owner;
+        showAddForm = true;
+    }
+    
+    private async Task DeleteOwner(int id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Вы уверены, что хотите удалить этого владельца? Все связанные транспортные средства также будут удалены."))
+        {
+            try
+            {
+                await OwnerService.DeleteAsync(id);
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Ошибка удаления владельца: {ex.Message}");
+            }
+        }
+    }
+    
+    private void CancelAddForm()
+    {
+        showAddForm = false;
+        newOwner = new Owner();
+        editingOwner = null;
+    }
+    
+    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+}

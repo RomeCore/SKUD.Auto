@@ -1,0 +1,79 @@
+@page "/database"
+
+@inject ICameraService CameraService
+@inject ICheckpointService CheckpointService
+@inject IOwnerService OwnerService
+@inject IVehicleService VehicleService
+@inject IAccessRuleService AccessRuleService
+
+@rendermode InteractiveServer
+
+@using SKUD.Auto.Components.Database
+
+<PageTitle>База данных</PageTitle>
+
+<section id="database" class="content-section active">
+    <div class="header-wrapper">
+        <h1 class="content-header">База данных</h1>
+        <div class="auth-status">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <path d="m9 12 2 2 4-4"></path>
+            </svg>
+            Администратор
+        </div>
+    </div>
+
+    <div class="db-tabs" role="tablist">
+        <button class="db-tab-link @(activeTab == "cameras" ? "active" : "")" @onclick='() => SetTab("cameras")' type="button">
+            <span class="material-icons">video_camera_back</span>
+            Камеры
+        </button>
+        <button class="db-tab-link @(activeTab == "checkpoints" ? "active" : "")" @onclick='() => SetTab("checkpoints")' type="button">
+            <span class="material-icons">flag</span>
+            КПП
+        </button>
+        <button class="db-tab-link @(activeTab == "owners" ? "active" : "")" @onclick='() => SetTab("owners")' type="button">
+            <span class="material-icons">account_circle</span>
+            Владельцы
+        </button>
+        <button class="db-tab-link @(activeTab == "vehicles" ? "active" : "")" @onclick='() => SetTab("vehicles")' type="button">
+            <span class="material-icons">directions_car</span>
+            Транспорт
+        </button>
+        <button class="db-tab-link @(activeTab == "rules" ? "active" : "")" @onclick='() => SetTab("rules")' type="button">
+            <span class="material-icons">check</span>
+            Правила
+        </button>
+    </div>
+
+    @if (activeTab == "cameras")
+    {
+        <DatabaseTabCameras />
+    }
+    else if (activeTab == "checkpoints")
+    {
+        <DatabaseTabCheckpoints />
+    }
+    else if (activeTab == "owners")
+    {
+        <DatabaseTabOwners />
+    }
+    else if (activeTab == "vehicles")
+    {
+        <DatabaseTabVehicles />
+    }
+    else if (activeTab == "rules")
+    {
+        <DatabaseTabRules />
+    }
+</section>
+
+@code {
+    private string activeTab = "cameras";
+    
+    private void SetTab(string tab)
+    {
+        activeTab = tab;
+    }
+}
