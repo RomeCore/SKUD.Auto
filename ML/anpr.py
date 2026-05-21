@@ -276,9 +276,15 @@ def main():
             
             # Сохраняем результаты для этого изображения
             if results:
+                serializable_results = []
+                for r in results:
+                    sr = r.copy()
+                    if 'plate_image' in sr:
+                        del sr['plate_image']
+                    serializable_results.append(sr)
                 image_results = {
                     'image_file': image_file,
-                    'plates': results
+                    'plates': serializable_results
                 }
                 all_results.append(image_results)
         

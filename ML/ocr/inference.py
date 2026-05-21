@@ -38,7 +38,7 @@ class PlateRecognizer:
         """Распознает номер с изображения"""
 
         # Загружаем изображение
-        if image is str:
+        if isinstance(image, str):
             image = Image.open(image)
         image = image.convert('L')
         

@@ -28,8 +28,12 @@ build/
 checkpoints/
 models/
 
+# Датасет
+dataset/
+
 # Изображения для тестов
 inference/
+inference_results/
 *.jpg
 *.jpeg
 *.png

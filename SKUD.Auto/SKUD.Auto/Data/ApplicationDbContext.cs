@@ -11,6 +11,7 @@ namespace SKUD.Auto.Data
         }
 
         public DbSet<Owner> Owners { get; set; }
+        public DbSet<User> Users { get; set; }
         public DbSet<Vehicle> Vehicles { get; set; }
         public DbSet<Checkpoint> Checkpoints { get; set; }
         public DbSet<Camera> Cameras { get; set; }
