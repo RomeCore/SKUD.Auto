@@ -6,7 +6,7 @@ namespace SKUD.Auto.Gate;
 public class GateControllerConfig
 {
     /// <summary>
-    /// Тип контроллера: Ethernet, Serial, Simulated.
+    /// Тип контроллера: Ethernet, Serial, Simulated, Gpio.
     /// </summary>
     public string Type { get; set; } = "Simulated";
 
@@ -31,6 +31,24 @@ public class GateControllerConfig
     /// Длительность импульса в мс (реле замыкается на это время, потом размыкается).
     /// </summary>
     public int PulseDurationMs { get; set; } = 500;
+
+    // ─── GPIO (Raspberry Pi / Single-board computer) ────────────
+
+    /// <summary>
+    /// Номер GPIO-пина (в нумерации логических выводов платы).
+    /// </summary>
+    public int GpioPin { get; set; } = 18;
+
+    /// <summary>
+    /// Уровень сигнала для открытия: "High" (3.3V) или "Low" (0V).
+    /// Некоторые реле срабатывают по низкому уровню (Active Low).
+    /// </summary>
+    public string GpioOpenValue { get; set; } = "High";
+
+    /// <summary>
+    /// Схема нумерации пинов: "Logical" (SOC/chip) или "Board" (физический номер на разъёме).
+    /// </summary>
+    public string PinNumberingScheme { get; set; } = "Board";
 
     // ─── Serial (COM-порт) ─────────────────────────────────────
 

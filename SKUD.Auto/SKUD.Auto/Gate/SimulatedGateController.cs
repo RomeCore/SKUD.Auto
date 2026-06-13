@@ -20,7 +20,7 @@ public class SimulatedGateController : IGateController
     public Task OpenGateAsync(int relayId, CancellationToken ct = default)
     {
         _logger.LogInformation(
-            "[{Controller}] ⛔ СИМУЛЯЦИЯ: открытие шлагбаума (реле #{RelayId})",
+            "[{Controller}] СИМУЛЯЦИЯ: открытие шлагбаума (реле #{RelayId})",
             Name, relayId);
 
         return Task.CompletedTask;
@@ -29,7 +29,7 @@ public class SimulatedGateController : IGateController
     public Task CloseGateAsync(int relayId, CancellationToken ct = default)
     {
         _logger.LogInformation(
-            "[{Controller}] ⛔ СИМУЛЯЦИЯ: закрытие шлагбаума (реле #{RelayId})",
+            "[{Controller}] СИМУЛЯЦИЯ: закрытие шлагбаума (реле #{RelayId})",
             Name, relayId);
 
         return Task.CompletedTask;

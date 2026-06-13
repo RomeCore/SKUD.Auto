@@ -66,8 +66,8 @@ ML/.venv/
 Thumbs.db
 desktop.ini
 
-# Integrai (служебная папка)
 .integrai/
+.llmassist/
 
 # Secrets
 appsettings.*.local.json

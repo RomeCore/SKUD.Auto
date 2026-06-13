@@ -59,6 +59,11 @@ public class GateControllerFactory
                 name, config,
                 loggerFactory.CreateLogger<SerialGateController>()),
 
+            "gpio" => new GpioGateController(
+                name, config,
+                loggerFactory.CreateLogger<GpioGateController>()),
+
+
             "simulated" => new SimulatedGateController(
                 name,
                 loggerFactory.CreateLogger<SimulatedGateController>()),
