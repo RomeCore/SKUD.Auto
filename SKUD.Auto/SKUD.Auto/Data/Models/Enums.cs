@@ -8,13 +8,6 @@ namespace SKUD.Auto.Data.Models
         Error
     }
 
-    public enum AccessType
-    {
-        Entry,
-        Exit,
-        Both
-    }
-
     public enum AccessDecision
     {
         Granted,

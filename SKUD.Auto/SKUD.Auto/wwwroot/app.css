@@ -1596,3 +1596,227 @@ textarea.form-input {
     color: var(--text-primary);
     font-weight: 700;
 }
+
+/* ============ МОНИТОРИНГ: ГРИД КАМЕР ============ */
+
+.camera-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.camera-card {
+    background: var(--card-bg, #1e1e30);
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border-color, #2a2a40);
+    transition: border-color 0.3s;
+}
+
+.camera-card.card-allowed {
+    border-color: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.2);
+}
+
+.camera-card.card-denied {
+    border-color: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.2);
+}
+
+.camera-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    background: rgba(0,0,0,0.3);
+    font-size: 13px;
+}
+
+.camera-name {
+    font-weight: 600;
+    color: var(--text-primary, #e0e0e0);
+}
+
+.camera-checkpoint {
+    color: var(--text-secondary, #888);
+    font-size: 12px;
+}
+
+.camera-status.status-live { color: #22c55e; }
+.camera-status.status-off  { color: #666; }
+
+.camera-feed {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: #0d0d1a;
+    overflow: hidden;
+}
+
+.camera-feed img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.plate-overlay {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    background: rgba(0,0,0,0.8);
+    color: #22c55e;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.camera-info {
+    padding: 10px 14px;
+    font-size: 12px;
+}
+
+.detection-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+
+.detection-row .label {
+    color: var(--text-secondary, #888);
+}
+
+.detection-row .value {
+    color: var(--text-primary, #ddd);
+    font-weight: 500;
+}
+
+.text-allowed { color: #22c55e !important; }
+.text-denied  { color: #ef4444 !important; }
+.text-muted   { color: #666 !important; }
+
+.no-detection {
+    padding: 10px 0;
+    text-align: center;
+}
+
+/* ============ ПАНЕЛИ СТАТУСА И УПРАВЛЕНИЯ ============ */
+
+.status-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.info-card {
+    background: var(--card-bg, #1e1e30);
+    border-radius: 10px;
+    padding: 16px;
+    border: 1px solid var(--border-color, #2a2a40);
+}
+
+.status-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary, #888);
+    margin-bottom: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.recognition-result {
+    text-align: center;
+    margin: 8px 0;
+}
+
+.plate-number {
+    font-family: monospace;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--text-primary, #fff);
+}
+
+.access-verdict {
+    text-align: center;
+    font-size: 18px;
+    font-weight: 700;
+    padding: 8px;
+    border-radius: 6px;
+    margin: 8px 0;
+}
+
+.access-verdict.allowed  { background: rgba(34,197,94,0.15);  color: #22c55e; }
+.access-verdict.denied   { background: rgba(239,68,68,0.15);  color: #ef4444; }
+.access-verdict.pending  { background: rgba(136,136,136,0.1); color: #888; }
+
+.details-list {
+    margin-top: 10px;
+}
+
+.info-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+
+.info-item .label {
+    color: var(--text-secondary, #888);
+}
+
+.manual-controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.control-btn {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.control-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.btn-open  { background: #22c55e; color: #000; }
+.btn-close { background: #ef4444; color: #fff; }
+
+.gate-message {
+    margin-top: 8px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* ============ СЕЛЕКТОР КПП ============ */
+
+.cp-selector {
+    background: var(--card-bg, #1e1e30);
+    color: var(--text-primary, #e0e0e0);
+    border: 1px solid var(--border-color, #2a2a40);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-left: 6px;
+}
+
+.refresh-indicator {
+    font-size: 12px;
+    color: var(--text-secondary, #666);
+}

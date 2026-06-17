@@ -10,7 +10,6 @@ namespace SKUD.Auto.Data.Models
 
         [Required]
         [MaxLength(500)]
-        [Url]
         public string StreamUrl { get; set; } = string.Empty;
 
         public CameraStatus Status { get; set; } = CameraStatus.Active;

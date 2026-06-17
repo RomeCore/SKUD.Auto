@@ -19,8 +19,9 @@
         <div class="add-form">
             <h3>@(editingRule == null ? "Добавление нового правила" : "Редактирование правила")</h3>
             
-            <EditForm Model="newRule" OnValidSubmit="SaveRule">
+            <EditForm Model="newRule" OnValidSubmit="SaveRule" OnInvalidSubmit="OnInvalidSubmit">
                 <DataAnnotationsValidator />
+                <ValidationSummary />
                 
                 <div class="form-grid">
                     <div class="form-group">
@@ -51,17 +52,6 @@
                             }
                         </select>
                         <ValidationMessage For="@(() => newRule.CheckpointId)" />
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="ruleAccessType">Тип доступа *</label>
-                        <select @bind="selectedAccessType" id="ruleAccessType" class="form-input">
-                            <option value="">Выберите тип</option>
-                            <option value="0">Въезд</option>
-                            <option value="1">Выезд</option>
-                            <option value="2">Въезд и выезд</option>
-                        </select>
-                        <ValidationMessage For="@(() => newRule.AccessType)" />
                     </div>
                     
                     <div class="form-group">
@@ -108,6 +98,12 @@
                         Отмена
                     </button>
                 </div>
+                @if (!string.IsNullOrEmpty(lastError))
+                {
+                    <div class="alert alert-error" style="margin-top: 10px; color: #ef4444;">
+                        @lastError
+                    </div>
+                }
             </EditForm>
         </div>
     }
@@ -122,7 +118,6 @@
                         <th>Название</th>
                         <th>Транспорт</th>
                         <th>КПП</th>
-                        <th>Тип доступа</th>
                         <th>Время</th>
                         <th>Дни недели</th>
                         <th>Статус</th>
@@ -157,11 +152,6 @@
                                 {
                                     <span class="text-muted">Не указано</span>
                                 }
-                            </td>
-                            <td>
-                                <span class="access-type-badge @GetAccessTypeClass(rule.AccessType)">
-                                    @GetAccessTypeText(rule.AccessType)
-                                </span>
                             </td>
                             <td>
                                 @if (rule.TimeFrom.HasValue && rule.TimeTo.HasValue)
@@ -242,9 +232,15 @@
     private bool showAddForm = false;
     private int? selectedVehicleId;
     private int? selectedCheckpointId;
-    private AccessType? selectedAccessType;
     private string timeFrom = "";
     private string timeTo = "";
+    private string? lastError;
+
+    private void OnInvalidSubmit()
+    {
+        lastError = "Заполните обязательные поля (название, ТС, КПП).";
+    }
+
     private Dictionary<string, bool> daysOfWeek = new()
     {
         { "Понедельник", true },
@@ -284,9 +280,9 @@
         editingRule = null;
         selectedVehicleId = null;
         selectedCheckpointId = null;
-        selectedAccessType = null;
         timeFrom = "";
         timeTo = "";
+        lastError = null;
         ResetDaysOfWeek();
         showAddForm = true;
     }
@@ -295,9 +291,9 @@
     {
         try
         {
+            lastError = null;
             newRule.VehicleId = selectedVehicleId ?? 0;
             newRule.CheckpointId = selectedCheckpointId ?? 0;
-            newRule.AccessType = selectedAccessType ?? AccessType.Entry;
             
             if (!string.IsNullOrEmpty(timeFrom) && TimeSpan.TryParse(timeFrom, out var fromTime))
             {
@@ -326,6 +322,7 @@
         }
         catch (Exception ex)
         {
+            lastError = $"Ошибка: {ex.Message}";
             Console.WriteLine($"Ошибка сохранения правила: {ex.Message}");
         }
     }
@@ -338,7 +335,6 @@
             Name = rule.Name,
             VehicleId = rule.VehicleId,
             CheckpointId = rule.CheckpointId,
-            AccessType = rule.AccessType,
             TimeFrom = rule.TimeFrom,
             TimeTo = rule.TimeTo,
             DaysOfWeek = rule.DaysOfWeek,
@@ -348,7 +344,6 @@
         
         selectedVehicleId = rule.VehicleId;
         selectedCheckpointId = rule.CheckpointId;
-        selectedAccessType = rule.AccessType;
         timeFrom = rule.TimeFrom?.ToString(@"hh\:mm") ?? "";
         timeTo = rule.TimeTo?.ToString(@"hh\:mm") ?? "";
         
@@ -392,7 +387,6 @@
         editingRule = null;
         selectedVehicleId = null;
         selectedCheckpointId = null;
-        selectedAccessType = null;
         timeFrom = "";
         timeTo = "";
         ResetDaysOfWeek();
@@ -409,28 +403,6 @@
         {
             daysOfWeek[day] = true;
         }
-    }
-    
-    private string GetAccessTypeClass(AccessType accessType)
-    {
-        return accessType switch
-        {
-            AccessType.Entry => "access-entry",
-            AccessType.Exit => "access-exit",
-            AccessType.Both => "access-both",
-            _ => ""
-        };
-    }
-    
-    private string GetAccessTypeText(AccessType accessType)
-    {
-        return accessType switch
-        {
-            AccessType.Entry => "Въезд",
-            AccessType.Exit => "Выезд",
-            AccessType.Both => "Въезд/Выезд",
-            _ => "Неизвестно"
-        };
     }
     
     [Inject] private IJSRuntime JSRuntime { get; set; } = default!;

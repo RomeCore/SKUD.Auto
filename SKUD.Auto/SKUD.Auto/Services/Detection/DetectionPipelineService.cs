@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SixLabors.ImageSharp;
@@ -34,6 +37,7 @@ public class AccessCheckResult
 
 /// <summary>
 /// Пайплайн обработки видеокадра: детекция номера, распознавание, проверка прав через БД, открытие шлагбаума.
+/// Включает нормализацию номеров, дедупликацию (не реагирует дважды на один номер за короткий промежуток).
 /// </summary>
 public class DetectionPipelineService
 {
@@ -41,20 +45,72 @@ public class DetectionPipelineService
     private readonly IPlateRecognizer _recognizer;
     private readonly GateControllerFactory _gateFactory;
     private readonly ApplicationDbContext _dbContext;
+    private readonly MonitoringStateService _monitoringState;
     private readonly ILogger<DetectionPipelineService> _logger;
+
+    // ─── Дедупликация: не реагировать дважды на один номер с одной камеры ───
+    // Ключ — cameraId, значение — (последний номер, время обработки)
+    private static readonly ConcurrentDictionary<int, (string Plate, DateTime Timestamp)> _lastPlatePerCamera = new();
+
+    // Время, в течение которого повторный номер с той же камеры игнорируется
+    private static readonly TimeSpan DedupWindow = TimeSpan.FromSeconds(30);
+
+    // ─── Нормализация номеров ───
+    // Кириллические буквы, визуально похожие на латиницу (стандарт российских номеров)
+    private static readonly Dictionary<char, char> CyrillicToLatinMap = new()
+    {
+        { 'А', 'A' }, { 'В', 'B' }, { 'Е', 'E' }, { 'К', 'K' },
+        { 'М', 'M' }, { 'Н', 'H' }, { 'О', 'O' }, { 'Р', 'P' },
+        { 'С', 'C' }, { 'Т', 'T' }, { 'У', 'Y' }, { 'Х', 'X' },
+        { 'а', 'A' }, { 'в', 'B' }, { 'е', 'E' }, { 'к', 'K' },
+        { 'м', 'M' }, { 'н', 'H' }, { 'о', 'O' }, { 'р', 'P' },
+        { 'с', 'C' }, { 'т', 'T' }, { 'у', 'Y' }, { 'х', 'X' },
+    };
+
+    // Только буквы (A-Z) и цифры (0-9)
+    private static readonly Regex AlphanumericOnly = new(@"[^A-Z0-9]", RegexOptions.Compiled);
 
     public DetectionPipelineService(
         IPlateDetector detector,
         IPlateRecognizer recognizer,
         GateControllerFactory gateFactory,
         ApplicationDbContext dbContext,
+        MonitoringStateService monitoringState,
         ILogger<DetectionPipelineService> logger)
     {
         _detector = detector;
         _recognizer = recognizer;
         _gateFactory = gateFactory;
         _dbContext = dbContext;
+        _monitoringState = monitoringState;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Нормализует номерной знак: UPPERCASE, кириллица → латиница, только буквы и цифры.
+    /// Пример: "а123вс 177" → "A123BC177"
+    /// </summary>
+    public static string NormalizePlate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+
+        // 1. Верхний регистр
+        var normalized = raw.ToUpperInvariant().Trim();
+
+        // 2. Кириллица → латиница
+        var chars = normalized.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (CyrillicToLatinMap.TryGetValue(chars[i], out var latin))
+                chars[i] = latin;
+        }
+        normalized = new string(chars);
+
+        // 3. Удаляем всё, кроме A-Z и 0-9
+        normalized = AlphanumericOnly.Replace(normalized, "");
+
+        return normalized;
     }
 
     /// <summary>
@@ -68,17 +124,47 @@ public class DetectionPipelineService
         int relayId,
         CancellationToken ct = default)
     {
-        // 1. Детекция номеров
-        var plates = _detector.Detect(imageData).ToList();
-        if (plates.Count == 0)
-            return new DetectionFrameResult();
+        var pipelineStart = Stopwatch.GetTimestamp();
 
-        // 2. Берём номер с наибольшей уверенностью
+        // 0. Конвертируем BMP → JPEG и сохраняем для UI мониторинга (один раз, не на каждый HTTP-запрос)
+        if (cameraId.HasValue)
+        {
+            try
+            {
+                using var img = Image.Load<Rgba32>(imageData);
+                using var ms = new MemoryStream();
+                img.Save(ms, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 55 });
+                _monitoringState.StoreFrame(cameraId.Value, ms.ToArray());
+            }
+            catch
+            {
+                _monitoringState.StoreFrame(cameraId.Value, imageData);
+            }
+        }
+
+        // 1. Детекция номеров
+        var detStart = Stopwatch.GetTimestamp();
+        var plates = _detector.Detect(imageData).ToList();
+        var detMs = Stopwatch.GetElapsedTime(detStart).TotalMilliseconds;
+
+        if (plates.Count == 0)
+        {
+            // Сбрасываем номер в мониторинге — машина уехала
+            if (cameraId.HasValue)
+                _monitoringState.ClearDetection(cameraId.Value);
+            return new DetectionFrameResult();
+        }
+
+        // 2. Берём номер с наибольшей уверенностью + OCR
         var bestPlate = plates.OrderByDescending(p => p.Confidence).First();
         var crop = CropPlate(imageData, bestPlate);
-        var recognitionResult = _recognizer.Recognize(crop);
 
-        var plateNumber = recognitionResult.Number?.ToUpperInvariant().Trim();
+        var ocrStart = Stopwatch.GetTimestamp();
+        var recognitionResult = _recognizer.Recognize(crop);
+        var ocrMs = Stopwatch.GetElapsedTime(ocrStart).TotalMilliseconds;
+
+        // 3. Нормализация
+        var plateNumber = NormalizePlate(recognitionResult.Number);
 
         if (string.IsNullOrEmpty(plateNumber))
         {
@@ -88,11 +174,38 @@ public class DetectionPipelineService
             };
         }
 
+        // 4. Дедупликация: не реагировать на тот же номер с той же камеры в течение DedupWindow
+        if (cameraId.HasValue)
+        {
+            var now = DateTime.UtcNow;
+            if (_lastPlatePerCamera.TryGetValue(cameraId.Value, out var lastEntry))
+            {
+                if (string.Equals(lastEntry.Plate, plateNumber, StringComparison.Ordinal) &&
+                    now - lastEntry.Timestamp < DedupWindow)
+                {
+                    // Тот же номер, та же камера, ещё не прошло 30 секунд — пропускаем
+                    _logger.LogDebug(
+                        "Дедупликация: номер {Number} с камеры #{CameraId} пропущен (последний раз {Seconds} сек назад)",
+                        plateNumber, cameraId, (now - lastEntry.Timestamp).TotalSeconds.ToString("F1"));
+                    return new DetectionFrameResult
+                    {
+                        PlateNumber = plateNumber,
+                        DetectionConfidence = bestPlate.Confidence,
+                        RecognitionConfidence = recognitionResult.Confidence,
+                        IsAllowed = true // не блокируем, просто молча пропускаем
+                    };
+                }
+            }
+
+            // Обновляем запись
+            _lastPlatePerCamera[cameraId.Value] = (plateNumber, now);
+        }
+
         _logger.LogInformation(
             "Распознан номер: {Number} (det: {DetConf:P1}, rec: {RecConf:P1})",
             plateNumber, bestPlate.Confidence, recognitionResult.Confidence);
 
-        // 3. Поиск ТС в БД по номеру
+        // 5. Поиск ТС в БД по нормализованному номеру
         var vehicle = await _dbContext.Vehicles
             .FirstOrDefaultAsync(v => v.LicensePlate == plateNumber, ct);
 
@@ -102,6 +215,9 @@ public class DetectionPipelineService
 
             await LogToJournalAsync(plateNumber, null, checkpointId, cameraId,
                 AccessDecision.Denied, "Транспортное средство не найдено в базе");
+
+            PushToMonitoring(cameraId, plateNumber, bestPlate.Confidence,
+                recognitionResult.Confidence, false, "Номер не найден в базе");
 
             return new DetectionFrameResult
             {
@@ -113,7 +229,7 @@ public class DetectionPipelineService
             };
         }
 
-        // 4. Проверка прав доступа
+        // 6. Проверка прав доступа
         var accessResult = await CheckAccessAsync(vehicle.Id, checkpointId, ct);
 
         if (!accessResult.Allowed)
@@ -124,6 +240,10 @@ public class DetectionPipelineService
 
             await LogToJournalAsync(plateNumber, vehicle.Id, checkpointId, cameraId,
                 AccessDecision.Denied, accessResult.Reason);
+
+            PushToMonitoring(cameraId, plateNumber, bestPlate.Confidence,
+                recognitionResult.Confidence, false, accessResult.Reason,
+                vehicle);
 
             return new DetectionFrameResult
             {
@@ -136,7 +256,7 @@ public class DetectionPipelineService
             };
         }
 
-        // 5. Открытие шлагбаума
+        // 7. Открытие шлагбаума
         try
         {
             var controller = _gateFactory.GetController(gateControllerName);
@@ -148,6 +268,10 @@ public class DetectionPipelineService
 
             await LogToJournalAsync(plateNumber, vehicle.Id, checkpointId, cameraId,
                 AccessDecision.Granted, "Доступ разрешён");
+
+            PushToMonitoring(cameraId, plateNumber, bestPlate.Confidence,
+                recognitionResult.Confidence, true, null, vehicle,
+                gateOpened: true);
         }
         catch (Exception ex)
         {
@@ -157,7 +281,19 @@ public class DetectionPipelineService
 
             await LogToJournalAsync(plateNumber, vehicle.Id, checkpointId, cameraId,
                 AccessDecision.Error, $"Ошибка шлагбаума: {ex.Message}");
+
+            PushToMonitoring(cameraId, plateNumber, bestPlate.Confidence,
+                recognitionResult.Confidence, true, $"Ошибка шлагбаума: {ex.Message}",
+                vehicle, gateError: $"Ошибка шлагбаума: {ex.Message}");
         }
+
+        PushToMonitoring(cameraId, plateNumber, bestPlate.Confidence,
+            recognitionResult.Confidence, true, null, vehicle);
+
+        var totalMs = Stopwatch.GetElapsedTime(pipelineStart).TotalMilliseconds;
+        _logger.LogInformation(
+            "[Pipeline] #{CameraId} номер={Number} | det={DetMs:F0}ms ocr={OcrMs:F0}ms total={TotalMs:F0}ms",
+            cameraId, plateNumber, detMs, ocrMs, totalMs);
 
         return new DetectionFrameResult
         {
@@ -169,9 +305,42 @@ public class DetectionPipelineService
         };
     }
 
+
+    /// <summary>
+    /// Отправляет результат обработки кадра в MonitoringStateService для отображения в UI.
+    /// </summary>
+    private void PushToMonitoring(
+        int? cameraId,
+        string plateNumber,
+        float detectionConfidence,
+        float recognitionConfidence,
+        bool isAllowed,
+        string? denyReason,
+        Data.Models.Vehicle? vehicle = null,
+        bool gateOpened = false,
+        string? gateError = null)
+    {
+        if (!cameraId.HasValue)
+            return;
+
+        _monitoringState.UpdateState(cameraId.Value, new MonitoringCameraState
+        {
+            CameraId = cameraId.Value,
+            PlateNumber = plateNumber,
+            DetectionConfidence = detectionConfidence,
+            RecognitionConfidence = recognitionConfidence,
+            IsAllowed = isAllowed,
+            DenyReason = denyReason,
+            VehicleDescription = vehicle?.FullDescription,
+            OwnerName = vehicle?.Owner?.FullName,
+            Timestamp = DateTime.UtcNow,
+            GateOpened = gateOpened,
+            GateError = gateError
+        });
+    }
+
     /// <summary>
     /// Вырезать область номерного знака из кадра.
-    /// </summary>
     private static byte[] CropPlate(byte[] imageData, PlateDetectionResult plate)
     {
         using var image = Image.Load<Rgba32>(imageData);
@@ -196,7 +365,8 @@ public class DetectionPipelineService
         int vehicleId, int checkpointId, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var today = now.DayOfWeek.ToString();
+        var todayEng = now.DayOfWeek.ToString();               // "Monday", "Tuesday", ...
+        var todayRus = GetRussianDayName(now.DayOfWeek);       // "Понедельник", "Вторник", ...
 
         var rules = await _dbContext.AccessRules
             .Where(r => r.VehicleId == vehicleId
@@ -223,19 +393,25 @@ public class DetectionPipelineService
             if (rule.TimeTo.HasValue && time > rule.TimeTo.Value)
                 continue;
 
-            // Проверка дней недели
+            // Проверка дней недели (поддержка ENG и RUS названий)
             if (!string.IsNullOrEmpty(rule.DaysOfWeek))
             {
                 var days = rule.DaysOfWeek.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (Array.IndexOf(days, today) < 0)
+                bool dayMatches = false;
+                foreach (var day in days)
+                {
+                    if (string.Equals(day, todayEng, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(day, todayRus, StringComparison.OrdinalIgnoreCase))
+                    {
+                        dayMatches = true;
+                        break;
+                    }
+                }
+                if (!dayMatches)
                     continue;
             }
 
-            // Проверка типа доступа
-            if (rule.AccessType != AccessType.Both && rule.AccessType != AccessType.Entry)
-                continue;
-
-            // Все проверки пройдены
+            // Все проверки пройдены — доступ разрешён
             return new AccessCheckResult { Allowed = true };
         }
 
@@ -243,7 +419,22 @@ public class DetectionPipelineService
     }
 
     /// <summary>
-    /// Запись события в журнал.
+    /// Возвращает русское название дня недели.
+    /// </summary>
+    private static string GetRussianDayName(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday    => "Понедельник",
+        DayOfWeek.Tuesday   => "Вторник",
+        DayOfWeek.Wednesday => "Среда",
+        DayOfWeek.Thursday  => "Четверг",
+        DayOfWeek.Friday    => "Пятница",
+        DayOfWeek.Saturday  => "Суббота",
+        DayOfWeek.Sunday    => "Воскресенье",
+        _ => day.ToString()
+    };
+
+    /// <summary>
+    /// Запись события в журнал. Номер предварительно нормализуется.
     /// </summary>
     private async Task LogToJournalAsync(
         string plateNumber,
@@ -255,11 +446,14 @@ public class DetectionPipelineService
     {
         try
         {
+            // Всегда сохраняем нормализованный номер
+            var normalized = NormalizePlate(plateNumber);
+
             _dbContext.JournalEntries.Add(new JournalEntry
             {
                 Timestamp = DateTime.UtcNow,
-                LicensePlate = plateNumber,
-                RecognizedPlate = plateNumber,
+                LicensePlate = normalized,
+                RecognizedPlate = normalized,
                 Decision = decision,
                 DecisionReason = reason,
                 CheckpointId = checkpointId,

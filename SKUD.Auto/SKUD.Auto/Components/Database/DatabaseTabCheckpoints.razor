@@ -1,4 +1,6 @@
+@using Microsoft.Extensions.Configuration
 @inject ICheckpointService CheckpointService
+@inject IConfiguration Configuration
 
 <div class="database-tab">
     <div class="tab-header">
@@ -30,6 +32,23 @@
                     <div class="form-group">
                         <label for="checkpointLocation">Местоположение</label>
                         <InputText @bind-Value="newCheckpoint.Location" id="checkpointLocation" class="form-input" />
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="checkpointController">Контроллер шлагбаума</label>
+                        <select @bind="newCheckpoint.ControllerName" id="checkpointController" class="form-input">
+                            <option value="">— Не выбран —</option>
+                            @foreach (var controller in GetControllerNames())
+                            {
+                                <option value="@controller">@controller</option>
+                            }
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="checkpointRelay">Номер реле</label>
+                        <InputText @bind-Value="newCheckpoint.RelayId" id="checkpointRelay" class="form-input" 
+                                   placeholder="1" />
                     </div>
                     
                     <div class="form-group">
@@ -66,7 +85,8 @@
                         <th>ID</th>
                         <th>Название</th>
                         <th>Местоположение</th>
-                        <th>Описание</th>
+                        <th>Контроллер</th>
+                        <th>Реле</th>
                         <th>Статус</th>
                         <th>Камеры</th>
                         <th>Действия</th>
@@ -79,9 +99,8 @@
                             <td>@checkpoint.Id</td>
                             <td>@checkpoint.Name</td>
                             <td>@(checkpoint.Location ?? "-")</td>
-                            <td class="text-truncate" title="@checkpoint.Description">
-                                @(checkpoint.Description ?? "-")
-                            </td>
+                            <td>@(string.IsNullOrEmpty(checkpoint.ControllerName) ? "—" : checkpoint.ControllerName)</td>
+                            <td>@(string.IsNullOrEmpty(checkpoint.RelayId) ? "—" : checkpoint.RelayId)</td>
                             <td>
                                 <span class="status-badge @(checkpoint.IsActive ? "status-active" : "status-inactive")">
                                     @(checkpoint.IsActive ? "Активен" : "Неактивен")
@@ -152,6 +171,12 @@
         await LoadData();
     }
     
+    private List<string> GetControllerNames()
+    {
+        var section = Configuration.GetSection("GateControllers");
+        return section.GetChildren().Select(c => c.Key).ToList();
+    }
+
     private async Task LoadData()
     {
         checkpoints = await CheckpointService.GetAllAsync();
@@ -194,6 +219,8 @@
             Id = checkpoint.Id,
             Name = checkpoint.Name,
             Location = checkpoint.Location,
+            ControllerName = checkpoint.ControllerName,
+            RelayId = checkpoint.RelayId,
             Description = checkpoint.Description,
             IsActive = checkpoint.IsActive
         };

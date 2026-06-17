@@ -44,7 +44,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddSingleton<SKUD.Auto.Detection.IPlateDetector, SKUD.Auto.Detection.PlateDetector>();
 builder.Services.AddSingleton<SKUD.Auto.Detection.IPlateRecognizer, SKUD.Auto.Detection.PlateRecognizer>();
 builder.Services.AddScoped<DetectionPipelineService>();
-builder.Services.AddHostedService<CameraStreamBackgroundService>();
+builder.Services.AddSingleton<CameraStreamBackgroundService>();
+builder.Services.AddHostedService<CameraStreamBackgroundService>(sp => sp.GetRequiredService<CameraStreamBackgroundService>());
+builder.Services.AddSingleton<MonitoringStateService>();
 
 builder.Services.AddScoped<IPasswordHashingService, PasswordHashingService>();
 builder.Services.AddScoped<ICameraService, CameraService>();

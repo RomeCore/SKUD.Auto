@@ -1,11 +1,14 @@
 @page "/monitoring"
-@inject ICheckpointService CheckpointService
+@using SKUD.Auto.Services.Detection
+@using SKUD.Auto.Data.Models
 @inject ICameraService CameraService
-@inject IJournalService JournalService
-@inject IAccessRuleService AccessRuleService
-@inject IVehicleService VehicleService
+@inject ICheckpointService CheckpointService
+@using SKUD.Auto.Gate
+@inject MonitoringStateService MonitoringState
+@inject GateControllerFactory GateFactory
 
 @rendermode InteractiveServer
+@implements IDisposable
 
 <PageTitle>Мониторинг</PageTitle>
 
@@ -13,289 +16,287 @@
     <div class="header-wrapper">
         <h1 class="content-header">
             Мониторинг:
-            <div class="cp-editor">
-                <select @bind="selectedCheckpointId" @bind:event="onchange" @bind:after="OnCheckpointChanged">
-                    <option value="">Выберите КПП</option>
-                    @foreach (var checkpoint in checkpoints)
-                    {
-                        <option value="@checkpoint.Id">@checkpoint.Name</option>
-                    }
-                </select>
-            </div>
+            <select @bind="selectedCheckpointId" @bind:event="onchange" class="cp-selector">
+                <option value="">Все КПП</option>
+                @foreach (var cp in checkpoints)
+                {
+                    <option value="@cp.Id">@cp.Name</option>
+                }
+            </select>
         </h1>
-
-        <div class="mode-switch">
-            <button class="mode-btn @(mode == "auto" ? "active" : "")" @onclick='() => SetMode("auto")'>Авто</button>
-            <button class="mode-btn @(mode == "manual" ? "active" : "")" @onclick='() => SetMode("manual")'>Ручной</button>
-            <button class="mode-btn @(mode == "simulation" ? "active" : "")" @onclick='() => SetMode("simulation")'>Симуляция</button>
-        </div>
+        <span class="refresh-indicator">
+            Обновление: @DateTime.Now.ToString("HH:mm:ss")
+        </span>
     </div>
 
-    @if (selectedCheckpoint == null)
+    @if (!filteredCameras.Any())
     {
         <div class="alert alert-info">
-            Выберите КПП для начала мониторинга
+            Нет доступных камер. Добавьте камеры в разделе «База данных».
         </div>
     }
     else
     {
-        <div class="monitoring-layout">
-            <div class="video-container">
-                <div class="camera-overlay">
-                    @if (selectedCamera != null)
-                    {
-                        <text>@selectedCamera.Name • @DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss")</text>
-                    }
-                    else
-                    {
-                        <text>Нет доступных камер • @DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss")</text>
-                    }
+        <div class="camera-grid">
+            @foreach (var camera in filteredCameras)
+            {
+                var state = cameraStates.TryGetValue(camera.Id, out var s) ? s : null;
+                var hasDetection = state != null && !string.IsNullOrEmpty(state.PlateNumber);
+
+                <div class="camera-card @(hasDetection ? (state!.IsAllowed ? "card-allowed" : "card-denied") : "card-idle")">
+                    <div class="camera-header">
+                        <span class="camera-name">@camera.Name</span>
+                        <span class="camera-checkpoint">@(camera.Checkpoint?.Name ?? "—")</span>
+                        @{
+                            var isLive = state != null && (DateTime.UtcNow - state.Timestamp).TotalSeconds < 10;
+                        }
+                        <span class="camera-status @(isLive ? "status-live" : "status-off")">
+                            ● @(isLive ? "Live" : "Нет сигнала")
+                        </span>
+                    </div>
+
+                    <div class="camera-feed">
+                        @{
+                            var ts = state?.Timestamp.Ticks ?? DateTime.UtcNow.Ticks;
+                        }
+                        <img src="/api/camera/@camera.Id/frame?t=@ts" 
+                             alt="Видеопоток @camera.Name" />
+                        @if (hasDetection)
+                        {
+                            <div class="plate-overlay">
+                                <span class="plate-number">@state!.PlateNumber</span>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="camera-info">
+                        @if (hasDetection)
+                        {
+                            <div class="detection-row">
+                                <span class="label">Уверенность:</span>
+                                <span class="value">@((state!.RecognitionConfidence * 100).ToString("F0"))%</span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(state.VehicleDescription))
+                            {
+                                <div class="detection-row">
+                                    <span class="label">Автомобиль:</span>
+                                    <span class="value">@state.VehicleDescription</span>
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(state.OwnerName))
+                            {
+                                <div class="detection-row">
+                                    <span class="label">Владелец:</span>
+                                    <span class="value">@state.OwnerName</span>
+                                </div>
+                            }
+                            <div class="detection-row">
+                                <span class="label">Статус:</span>
+                                <span class="value @(state.IsAllowed ? "text-allowed" : "text-denied")">
+                                    @(state.IsAllowed ? "✅ Доступ разрешён" : "❌ " + (state.DenyReason ?? "Доступ запрещён"))
+                                </span>
+                            </div>
+                            <div class="detection-row">
+                                <span class="label">Время:</span>
+                                <span class="value text-muted">@state.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="no-detection">
+                                <span class="text-muted">Нет обнаруженных номеров</span>
+                            </div>
+                        }
+                    </div>
                 </div>
-                <div class="rec-indicator">REC</div>
-                <img src="images/sample_camera.jpg" alt="Видеопоток" class="video-feed" />
-
-                @if (plateDetectionBox)
-                {
-                    <div style="position: absolute; bottom: 57.8%; left: 48.8%; width: 7.3%; height: 5.9%; border: 2px solid #22c55e; border-radius: 4px; box-shadow: 0 0 10px #22c55e;">
-                        <div style="background: #22c55e; color: black; font-size: 10px; padding: 2px 5px; position: absolute; top: -18px; left: -2px;">Номер: @((plateConfidence * 100).ToString("F0"))%</div>
-                    </div>
-                }
-            </div>
-
-            <div class="status-panel">
-                <div class="info-card">
-                    <h2 class="status-title">Статус доступа</h2>
-                    <div class="recognition-result">
-                        <div class="plate-number">@(string.IsNullOrEmpty(recognizedPlate) ? "НЕТ ДАННЫХ" : recognizedPlate)</div>
-                    </div>
-                    <div class="access-verdict @(accessDecision)">
-                        @accessVerdict
-                    </div>
-
-                    <div class="details-list">
-                        <div class="info-item">
-                            <span class="label">Марка/Модель:</span>
-                            <span>@(currentVehicle?.Brand ?? "-") @(currentVehicle?.Model ?? "-")</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="label">Владелец:</span>
-                            <span>@(currentVehicle?.Owner?.FullName ?? "-")</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="label">Тип доступа:</span>
-                            <span style="color: var(--status-success);">@accessTypeText</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="info-card">
-                    <h2 class="status-title">Ручное управление шлагбаумом</h2>
-                    <div class="manual-controls">
-                        <button class="control-btn btn-open" @onclick="OpenBarrier">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-                            ОТКРЫТЬ
-                        </button>
-                        <button class="control-btn btn-close" @onclick="CloseBarrier">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12" /></svg>
-                            ЗАКРЫТЬ
-                        </button>
-                    </div>
-                </div>
-
-                <div class="info-card" hidden>
-                    <h2 class="status-title">Ручная проверка номера</h2>
-                    <div class="manual-check">
-                        <input type="text" @bind="manualPlateInput" placeholder="Введите гос. номер" />
-                        <button class="btn btn-primary" @onclick="CheckManualPlate" disabled="@string.IsNullOrEmpty(manualPlateInput)">
-                            Проверить
-                        </button>
-                    </div>
-                </div>
-            </div>
+            }
         </div>
     }
-</section>
 
-@code {
-    private List<Checkpoint> checkpoints = new();
-    private Checkpoint? selectedCheckpoint = null;
-    private int? selectedCheckpointId;
-    private Camera? selectedCamera = null;
-    private string mode = "manual";
-    private string recognizedPlate = "";
-    private float plateConfidence = 0f;
-    private bool plateDetectionBox = false;
-    private Vehicle? currentVehicle = null;
-    private string accessVerdict = "ОЖИДАНИЕ ДАННЫХ";
-    private string accessDecision = "denied";
-    private string accessTypeText = "-";
-    private string manualPlateInput = "";
-
-    protected override async Task OnInitializedAsync()
-    {
-        checkpoints = await CheckpointService.GetAllAsync();
-    }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        await LoadCheckpointData();
-    }
-
-    private async Task LoadCheckpointData()
-    {
-        if (selectedCheckpointId.HasValue)
-        {
-            selectedCheckpoint = checkpoints.FirstOrDefault(c => c.Id == selectedCheckpointId.Value);
-            if (selectedCheckpoint != null)
+    @* Панель статуса последнего проезда *@
+    <div class="status-panel">
+        @* 
+        <div class="info-card">
+            <h2 class="status-title">Последний проезд</h2>
+            @if (latestState != null && !string.IsNullOrEmpty(latestState.PlateNumber))
             {
-                var cameras = await CameraService.GetByCheckpointAsync(selectedCheckpoint.Id);
-                selectedCamera = cameras.FirstOrDefault();
-            }
-        }
-        else
-        {
-            selectedCheckpoint = null;
-            selectedCamera = null;
-        }
-    }
-
-    private async Task OnCheckpointChanged()
-    {
-        await LoadCheckpointData();
-        ResetMonitoringState();
-    }
-
-    private void SetMode(string newMode)
-    {
-        mode = newMode;
-        ResetMonitoringState();
-    }
-
-    private void ResetMonitoringState()
-    {
-        recognizedPlate = "";
-        plateConfidence = 0f;
-        plateDetectionBox = false;
-        currentVehicle = null;
-        accessVerdict = "ОЖИДАНИЕ ДАННЫХ";
-        accessDecision = "denied";
-        accessTypeText = "-";
-        manualPlateInput = "";
-        SetTestMonitoringState();
-    }
-
-    private void SetTestMonitoringState()
-    {
-        recognizedPlate = "C145AE174";
-        plateConfidence = 0.87f;
-        plateDetectionBox = true;
-        accessVerdict = "ДОСТУП РАЗРЕШЕН";
-        accessDecision = "allowed";
-        accessTypeText = "ВРЕМЕННЫЙ";
-
-    }
-
-    private async Task CheckManualPlate()
-    {
-        if (string.IsNullOrEmpty(manualPlateInput) || selectedCheckpoint == null)
-            return;
-        
-        try
-        {
-            var vehicle = await VehicleService.GetByLicensePlateAsync(manualPlateInput);
-            currentVehicle = vehicle;
-            recognizedPlate = manualPlateInput;
-            plateConfidence = 1f;
-            plateDetectionBox = true;
-            
-            await CheckAccessForVehicle(vehicle);
-        }
-        catch
-        {
-            accessVerdict = "ТРАНСПОРТНОЕ СРЕДСТВО НЕ НАЙДЕНО";
-            accessDecision = "denied";
-            accessTypeText = "-";
-        }
-    }
-    
-    private async Task CheckAccessForVehicle(Vehicle? vehicle)
-    {
-        if (selectedCheckpoint == null || vehicle == null)
-            return;
-        
-        try
-        {
-            var accessRule = await AccessRuleService.GetByVehicleAndCheckpointAsync(vehicle.Id, selectedCheckpoint.Id);
-            
-            if (accessRule == null || !accessRule.IsValidAt(DateTime.UtcNow))
-            {
-                accessVerdict = "ДОСТУП ЗАПРЕЩЕН";
-                accessDecision = "denied";
-                accessTypeText = "Правило отсутствует";
+                <div class="recognition-result">
+                    <div class="plate-number">@latestState.PlateNumber</div>
+                </div>
+                <div class="access-verdict @(latestState.IsAllowed ? "allowed" : "denied")">
+                    @(latestState.IsAllowed ? "✅ ДОСТУП РАЗРЕШЁН" : "❌ ДОСТУП ЗАПРЕЩЁН")
+                </div>
+                <div class="details-list">
+                    <div class="info-item">
+                        <span class="label">Камера:</span>
+                        <span>@latestState.CameraName (@latestState.CheckpointName)</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Уверенность:</span>
+                        <span>@((latestState.RecognitionConfidence * 100).ToString("F0"))%</span>
+                    </div>
+                    @if (!string.IsNullOrEmpty(latestState.VehicleDescription))
+                    {
+                        <div class="info-item">
+                            <span class="label">Автомобиль:</span>
+                            <span>@latestState.VehicleDescription</span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(latestState.OwnerName))
+                    {
+                        <div class="info-item">
+                            <span class="label">Владелец:</span>
+                            <span>@latestState.OwnerName</span>
+                        </div>
+                    }
+                </div>
             }
             else
             {
-                accessVerdict = "ДОСТУП РАЗРЕШЕН";
-                accessDecision = "allowed";
-                accessTypeText = accessRule.AccessType.ToString();
-                
-                // Логируем попытку доступа
-                var journalEntry = new JournalEntry
-                {
-                    CheckpointId = selectedCheckpoint.Id,
-                    CameraId = selectedCamera?.Id,
-                    LicensePlate = vehicle.LicensePlate,
-                    Decision = SKUD.Auto.Data.Models.AccessDecision.Granted,
-                    Timestamp = DateTime.UtcNow,
-                    DecisionReason = $"Проверка доступа по правилу: {accessRule.Name}"
-                };
-                
-                await JournalService.CreateAsync(journalEntry);
+                <div class="recognition-result">
+                    <div class="plate-number" style="color: #666;">НЕТ ДАННЫХ</div>
+                </div>
+                <div class="access-verdict pending">ОЖИДАНИЕ</div>
+                <div class="details-list">
+                    <div class="info-item">
+                        <span class="label">Статус:</span>
+                        <span class="text-muted">Ожидание распознавания номера...</span>
+                    </div>
+                </div>
             }
+        </div> *@
+
+        <div class="info-card">
+            <h2 class="status-title">Ручное управление шлагбаумом</h2>
+            <div class="manual-controls">
+                <button class="control-btn btn-open" @onclick="OpenBarrier" 
+                        disabled="@(selectedCheckpointId == null)">
+                    🔓 ОТКРЫТЬ
+                </button>
+                <button class="control-btn btn-close" @onclick="CloseBarrier"
+                        disabled="@(selectedCheckpointId == null)">
+                    🔒 ЗАКРЫТЬ
+                </button>
+            </div>
+            @if (selectedCheckpointId == null)
+            {
+                <div class="text-muted" style="font-size: 12px; margin-top: 5px;">
+                    Выберите КПП для управления шлагбаумом
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(gateMessage))
+            {
+                <div class="gate-message @(gateSuccess ? "text-allowed" : "text-denied")">
+                    @gateMessage
+                </div>
+            }
+        </div>
+    </div>
+
+</section>
+
+@code {
+    private List<Camera> cameras = new();
+    private List<Checkpoint> checkpoints = new();
+    private int? selectedCheckpointId;
+    private Dictionary<int, MonitoringCameraState> cameraStates = new();
+    private System.Threading.Timer? _refreshTimer;
+
+    private string gateMessage = "";
+    private bool gateSuccess;
+
+    private MonitoringCameraState? latestState => cameraStates.Values
+        .Where(s => !string.IsNullOrEmpty(s.PlateNumber))
+        .OrderByDescending(s => s.Timestamp)
+        .FirstOrDefault();
+
+    private List<Camera> filteredCameras => selectedCheckpointId.HasValue
+        ? cameras.Where(c => c.CheckpointId == selectedCheckpointId.Value).ToList()
+        : cameras;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+
+        // Опрос MonitoringStateService каждые 500 мс
+        _refreshTimer = new System.Threading.Timer(async _ =>
+        {
+            await RefreshStates();
+            await InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
+    }
+
+    private async Task LoadData()
+    {
+        cameras = await CameraService.GetAllAsync();
+        checkpoints = await CheckpointService.GetAllAsync();
+    }
+
+    private Task RefreshStates()
+    {
+        var allStates = MonitoringState.GetAllStates();
+        cameraStates = new Dictionary<int, MonitoringCameraState>(allStates);
+        return Task.CompletedTask;
+    }
+
+    private async Task OpenBarrier()
+    {
+        if (!selectedCheckpointId.HasValue)
+        {
+            gateMessage = "Выберите КПП";
+            gateSuccess = false;
+            return;
+        }
+
+        try
+        {
+            var checkpoint = checkpoints.FirstOrDefault(c => c.Id == selectedCheckpointId.Value);
+            var controllerName = checkpoint?.ControllerName ?? checkpoint?.Name ?? "Центральный";
+            var relayId = int.TryParse(checkpoint?.RelayId, out var r) ? r : 1;
+
+            var controller = GateFactory.GetController(controllerName);
+            await controller.OpenGateAsync(relayId);
+
+            gateMessage = $"Шлагбаум «{checkpoint?.Name ?? controllerName}» открыт";
+            gateSuccess = true;
         }
         catch (Exception ex)
         {
-            accessVerdict = "ОШИБКА ПРОВЕРКИ";
-            accessDecision = "denied";
-            accessTypeText = ex.Message;
+            gateMessage = $"Ошибка: {ex.Message}";
+            gateSuccess = false;
         }
     }
-    
-    private async Task OpenBarrier()
-    {
-        if (currentVehicle != null && selectedCheckpoint != null)
-        {
-            // Логируем ручное открытие
-            var journalEntry = new JournalEntry
-            {
-                CheckpointId = selectedCheckpoint.Id,
-                CameraId = selectedCamera?.Id,
-                LicensePlate = currentVehicle.LicensePlate,
-                Decision = SKUD.Auto.Data.Models.AccessDecision.Granted,
-                Timestamp = DateTime.UtcNow,
-                DecisionReason = "Ручное открытие шлагбаума"
-            };
-            
-            await JournalService.CreateAsync(journalEntry);
-        }
-    }
-    
+
     private async Task CloseBarrier()
     {
-        if (currentVehicle != null && selectedCheckpoint != null)
+        if (!selectedCheckpointId.HasValue)
         {
-            // Логируем ручное закрытие
-            var journalEntry = new JournalEntry
-            {
-                CheckpointId = selectedCheckpoint.Id,
-                CameraId = selectedCamera?.Id,
-                LicensePlate = currentVehicle.LicensePlate,
-                Decision = SKUD.Auto.Data.Models.AccessDecision.Denied,
-                Timestamp = DateTime.UtcNow,
-                DecisionReason = "Ручное закрытие шлагбаума"
-            };
-            
-            await JournalService.CreateAsync(journalEntry);
+            gateMessage = "Выберите КПП";
+            gateSuccess = false;
+            return;
         }
+
+        try
+        {
+            var checkpoint = checkpoints.FirstOrDefault(c => c.Id == selectedCheckpointId.Value);
+            var controllerName = checkpoint?.ControllerName ?? checkpoint?.Name ?? "Центральный";
+            var relayId = int.TryParse(checkpoint?.RelayId, out var r) ? r : 1;
+
+            var controller = GateFactory.GetController(controllerName);
+            await controller.CloseGateAsync(relayId);
+
+            gateMessage = $"Шлагбаум «{checkpoint?.Name ?? controllerName}» закрыт";
+            gateSuccess = true;
+        }
+        catch (Exception ex)
+        {
+            gateMessage = $"Ошибка: {ex.Message}";
+            gateSuccess = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _refreshTimer?.Dispose();
     }
 }

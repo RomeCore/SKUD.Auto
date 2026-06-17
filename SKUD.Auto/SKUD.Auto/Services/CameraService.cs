@@ -1,16 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using SKUD.Auto.Data;
 using SKUD.Auto.Data.Models;
+using SKUD.Auto.Services.Detection;
 
 namespace SKUD.Auto.Services
 {
     public class CameraService : ICameraService
     {
         private readonly ApplicationDbContext _context;
+        private readonly CameraStreamBackgroundService _streamService;
 
-        public CameraService(ApplicationDbContext context)
+        public CameraService(ApplicationDbContext context, CameraStreamBackgroundService streamService)
         {
             _context = context;
+            _streamService = streamService;
         }
 
         public async Task<List<Camera>> GetAllAsync()
@@ -41,6 +44,7 @@ namespace SKUD.Auto.Services
         {
             _context.Cameras.Add(camera);
             await _context.SaveChangesAsync();
+            _streamService.TriggerRefresh();
             return camera;
         }
 
@@ -57,6 +61,7 @@ namespace SKUD.Auto.Services
             existingCamera.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+            _streamService.TriggerRefresh();
             return existingCamera;
         }
 
@@ -67,6 +72,7 @@ namespace SKUD.Auto.Services
             {
                 _context.Cameras.Remove(camera);
                 await _context.SaveChangesAsync();
+                _streamService.TriggerRefresh();
             }
         }
 
@@ -81,6 +87,7 @@ namespace SKUD.Auto.Services
             camera.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+            _streamService.TriggerRefresh();
         }
     }
 }

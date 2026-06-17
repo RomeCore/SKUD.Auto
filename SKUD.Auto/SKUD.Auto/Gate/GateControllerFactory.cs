@@ -36,6 +36,15 @@ public class GateControllerFactory
         if (_controllers.TryGetValue(name, out var controller))
             return controller;
 
+        // Если не найден — берём первый доступный, или возвращаем симуляцию
+        if (_controllers.Count > 0)
+        {
+            var fallback = _controllers.Values.First();
+            _logger.LogWarning("Контроллер '{Name}' не найден, использую '{Fallback}'",
+                name, fallback.Name);
+            return fallback;
+        }
+
         throw new KeyNotFoundException($"Контроллер шлагбаума '{name}' не найден в конфигурации.");
     }
 

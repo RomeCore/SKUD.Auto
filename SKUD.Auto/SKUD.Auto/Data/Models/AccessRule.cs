@@ -15,7 +15,6 @@ namespace SKUD.Auto.Data.Models
         public int CheckpointId { get; set; }
 
         // Основные свойства
-        [Required]
         public TimeSpan? TimeFrom { get; set; }
         public TimeSpan? TimeTo { get; set; }
         
@@ -24,7 +23,6 @@ namespace SKUD.Auto.Data.Models
         
         [MaxLength(500)]
         public string? Description { get; set; }
-        public AccessType AccessType { get; set; }
 
         public DateTime? ValidFrom { get; set; }
         public DateTime? ValidTo { get; set; }

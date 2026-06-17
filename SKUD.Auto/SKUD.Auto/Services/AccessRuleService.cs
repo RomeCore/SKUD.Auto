@@ -64,7 +64,6 @@ namespace SKUD.Auto.Services
 
             existingRule.VehicleId = rule.VehicleId;
             existingRule.CheckpointId = rule.CheckpointId;
-            existingRule.AccessType = rule.AccessType;
             existingRule.ValidFrom = rule.ValidFrom;
             existingRule.ValidTo = rule.ValidTo;
             existingRule.IsActive = rule.IsActive;

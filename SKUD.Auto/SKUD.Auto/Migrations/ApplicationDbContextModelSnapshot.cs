@@ -30,9 +30,6 @@ namespace SKUD.Auto.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("AccessType")
-                        .HasColumnType("integer");
-
                     b.Property<int>("CheckpointId")
                         .HasColumnType("integer");
 
@@ -58,7 +55,6 @@ namespace SKUD.Auto.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<TimeSpan?>("TimeFrom")
-                        .IsRequired()
                         .HasColumnType("interval");
 
                     b.Property<TimeSpan?>("TimeTo")

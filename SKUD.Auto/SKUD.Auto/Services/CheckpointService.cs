@@ -46,6 +46,8 @@ namespace SKUD.Auto.Services
             existingCheckpoint.Description = checkpoint.Description;
             existingCheckpoint.IsActive = checkpoint.IsActive;
             existingCheckpoint.Location = checkpoint.Location;
+            existingCheckpoint.ControllerName = checkpoint.ControllerName;
+            existingCheckpoint.RelayId = checkpoint.RelayId;
             existingCheckpoint.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
